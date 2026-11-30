@@ -13,9 +13,10 @@ function toPosix(s) {
 
 
 //isInside, child是否等於或位於parent之內(皆為絕對路徑, Windows下不分大小寫由path.relative處理)
+//  以分段判定跳出(帳本R26): 相對路徑恰為'..'或以'..'加分隔字元起首、或為絕對路徑(他磁碟)者在外; 名稱以'..'起首之子項(如'..foo')在內
 function isInside(child, parent) {
     let r = path.relative(parent, child)
-    return r === '' || (!r.startsWith('..') && !path.isAbsolute(r))
+    return r === '' || (r !== '..' && !r.startsWith(`..${path.sep}`) && !path.isAbsolute(r))
 }
 
 

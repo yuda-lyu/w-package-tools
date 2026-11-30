@@ -278,3 +278,18 @@
 - **wsemi 之 fs 結果錯誤現已去除路徑與 syscall**(`fsErrSan`:帶 `code` 之真 Error 改為 `operation failed (code <code>)`,不留 `path`、`syscall`、`errno`、`cause`):`cleanFolderStrict` 之重試只讀 `code`,不受影響;但訊息 `syscall[…]` 段消失,原斷言 `syscall\[\w+\]` 之測試須改。**斷言形狀不斷言 Node 實作細節**,並新增 `cause.message === 'operation failed (code EPERM)'` 與「無 `path`/`syscall`」兩項以釘住去路徑之行為。
 - **Edit 工具對含 `\uXXXX` 跳脫字面之舊字串不穩**:欲改之行含 `\uFFFD` 字面時,含該跳脫之 `old_string` 比對失敗(工具把它當跳脫處理);改以不含跳脫之短錨點(只取磁碟機代號與資料夾名之片段)加 `replace_all` 改寫,改後以 `git diff --word-diff` 確認 `\uFFFD` 字面原樣保留。
 - **WARN-LOCAL 之順手改寫**:本輪改動之 `sgud/exp`、`sgud/rule`、`sgud/state` 與 `test/unit-rejectShape.test.mjs` 內之本機路徑字樣共 17 行已改寫(改為「自有套件庫」「主控 dspec〈…〉」等泛稱或 `D:\\work` 佔位路徑);未動之 `test/unit-tempCleanup.test.mjs` 之 3 處留待該檔下次改動。以 `scanLocalPaths` 列出全部位置(CLI 只印前 5 處)。
+
+## 二十七、路徑在基準夾內之分段判定與掛載點型目錄連結(R26、R18;2026-11-30,主控任務 pt737,排程第 737 項)
+
+- **`startsWith('..')` 之後果是刪到來源**:`genDocsDist` 之來源為目標內名稱以 `..` 起首之子項時,重疊檢查放行,`cleanFolder` 清空目標即刪掉來源,其後複製以 `ENOENT` 失敗(修前紅之訊息為 `copyfile`,不是重疊錯誤)。路徑內外判定一律分段。
+- **掛載點型目錄連結**(junction 之指向寫成 `\\?\Volume{GUID}\…`,不需系統管理員):Node 24 之 `lstat` 回報資料夾、`Dirent` 回報連結、只有 `realpathSync.native` 解得出指向;修前之 `cleanFolder` 清掉指向處全部內容。指向處與連結**同一上層**時,比對上層之判法判不出——寫測試夾具時兩者要放不同上層,否則修後仍紅(本輪首版即如此,由此發現限制)。懸空之掛載點型連結 `lstat` 為 `ENOENT`。
+- **比對實際位置上層須去尾端分隔字元**:`path.win32.dirname('\\\\主機\\分享\\夾')` 帶尾端 `\`,`realpathSync.native` 回之分享根不帶;逐字比較使分享根下一層之實體資料夾被誤判為連結(本機以系統管理分享唯讀實測)。
+- **行為對照之夾具根遮蔽要在序列化之前**:兩版各用一個夾具根時,先 `JSON.stringify` 再以字串取代夾具根,Windows 反斜線之二次跳脫使取代落空,22 個相同情境中出現假差異;改於字串值上取代後才序列化。
+- **指令**:`npx mocha --no-parallel test/unit-pathInside.test.mjs test/unit-cleanFolder.test.mjs --timeout 180000`。掛載點型連結夾具見 `test/tools/mountLink.mjs`;拆除用 `rmdirSync`,先拆連結再遞迴刪除。
+
+## 二十八、掛載點型目錄連結指向同層他項之補判(R18;2026-11-30,主控任務 pt737b)
+
+- **補判只在名稱不同時列舉**:上層相同而實際路徑最末段與目標不同才 `readdirSync` 上層、看目標名稱之 `Dirent`;單以 `Dirent` 判定會把其他重解析點一併判為連結,故不單用。
+- **Node 對尾端點、尾端空白照字面處理**:`fs.lstatSync('夾.')` 對實體資料夾「夾」得 `ENOENT`(Node 加 `\\?\` 前綴),`cleanFolder('夾.')` 因而建立並清空另一個名為「夾.」之資料夾,不動「夾」。故路徑名稱之比對不得仿 Windows 殼層去尾端點與空白:去除則「連結 夾 → 同層他項 夾.」判為同名而漏判(pt737b 曾依此規則實作,pt737c 改為只不分大小寫;防誤拒之理由不成立,因去尾端字元之寫法走不到判定)。
+- **短檔名之取得**:`cmd /d /c for %I in ("路徑") do @echo %~sI`(`spawnSync` 帶 `windowsVerbatimArguments`、`windowsHide`),只取最末段;磁碟區未產生短名時回長名,測試須略過。以短名指定掛載點型連結時 `realpathSync.native` 解到指向處、上層列舉無該短名。
+- **區分大小寫之目錄**:`fsutil file setCaseSensitiveInfo` 需系統管理員(失敗時離開碼仍為 0,看訊息),僅大小寫不同之案未實測。
