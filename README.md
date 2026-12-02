@@ -26,6 +26,28 @@ rollupWorker({...})
 
 ```
 
+## Replacing expressions at build time (`opt.replace`)
+`rollupFile`, `rollupFiles` and `rollupCode` take `opt.replace`: a plain object whose keys are expressions in the source code (including the dependencies that are bundled) and whose values are the code to put in their place. It goes through `@rollup/plugin-replace` (`preventAssignment: true`) together with the built-in replacement of `process.env.NODE_ENV`.
+```alias
+
+import rollupFile from 'w-package-tools/src/rollupFile.mjs'
+await rollupFile({
+    fn: 'src.mjs',
+    fdSrc: './src',
+    fdTar: './dist',
+    runin: 'browser',
+    replace: {
+        'process.env.USE_CACHE': 'false', //values are code: use '"text"' for a string
+        'process.env.BUILD_MODE': '"web"',
+    },
+})
+
+```
+- Not given (`undefined`, `null`): nothing is replaced and the output is byte for byte the same as without this option. `{}` replaces nothing either.
+- A key matches whole identifiers only: it is not replaced when it directly follows or is directly followed by an identifier character, or when it is directly followed by `.` (so `process.env.X` does not replace the `process.env.X` of `process.env.X.length`). The left side of a plain assignment (`process.env.X = 1`, `=` only, not `+=`) is left as it is.
+- Given and invalid means the call is rejected with `WPT_INVALID_REPLACE` and the message `invalid opt.replace: must be an object of non-empty keys and string values` (the message never contains the given value), before anything is written, created or emptied. Invalid: not a plain object (array, function, class instance, `Map`, ...), an empty key, the key `__proto__`, the key `process.env.NODE_ENV` (built in, it is never overridden), a value that is not a string (an empty string is a string: it deletes the expression), or a key or value that throws when it is read.
+- `rollupWorker`, `rollupParfor` and `rollupVueToHtml` do not take `opt.replace`.
+
 ## Breaking changes
 
 ### Folder checks of genDocsDist, genDocsExams and cleanFolder

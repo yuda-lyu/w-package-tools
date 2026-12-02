@@ -293,3 +293,12 @@
 - **Node 對尾端點、尾端空白照字面處理**:`fs.lstatSync('夾.')` 對實體資料夾「夾」得 `ENOENT`(Node 加 `\\?\` 前綴),`cleanFolder('夾.')` 因而建立並清空另一個名為「夾.」之資料夾,不動「夾」。故路徑名稱之比對不得仿 Windows 殼層去尾端點與空白:去除則「連結 夾 → 同層他項 夾.」判為同名而漏判(pt737b 曾依此規則實作,pt737c 改為只不分大小寫;防誤拒之理由不成立,因去尾端字元之寫法走不到判定)。
 - **短檔名之取得**:`cmd /d /c for %I in ("路徑") do @echo %~sI`(`spawnSync` 帶 `windowsVerbatimArguments`、`windowsHide`),只取最末段;磁碟區未產生短名時回長名,測試須略過。以短名指定掛載點型連結時 `realpathSync.native` 解到指向處、上層列舉無該短名。
 - **區分大小寫之目錄**:`fsutil file setCaseSensitiveInfo` 需系統管理員(失敗時離開碼仍為 0,看訊息),僅大小寫不同之案未實測。
+
+## 二十九、`opt.replace`(R27;2026-12-02,主控任務 pt808,排程第 808 項之前置)
+
+- **外掛之替換表須經 `values` 傳入**:`@rollup/plugin-replace` 6.0.3 於頂層形式下把 `include`、`exclude`、`delimiters`、`sourcemap`、`sourceMap`、`objectGuards`、`preventAssignment` 當外掛選項刪去,且 `options.values` 存在即另解;使用者之鍵若為此類名稱(或 `values`)會被吃掉或誤解。外掛以 `Object.assign({}, values)` 複製值表,`__proto__` 自有鍵被當原型設定而靜默遺失,故該鍵一律拒絕。`values` 形式與未給時之原頂層寫法產物逐位元組相同(下述對拍)。
+- **外掛行為**(測試已釘住):識別字界線(前後不得緊接識別字字元,後方不得緊接 `.`);僅保護 `=` 賦值左側,`+=` 之左側仍被替換而使 rollup 解析失敗(建置 reject,不靜默);`transform` 與 `renderChunk` 皆套,故被打包之 CJS 相依與 ESM 相依同樣被替換;replace 在 commonjs 外掛之前,CJS 相依之運算式於轉換前即被替換。
+- **檢測位置決定 V17 是否成立**:`rollupFile` 之 `fdTar` 於函數前段即建立、`rollupFiles` 先清空 `fdTar`、`rollupCode` 先寫暫存檔,故三處皆於各自之副作用之前檢測,並以快照轉傳;`rollupCode` 之「無效時不寫暫存檔」於行程內觀察不到(下游 `finally` 會刪),須以子程序包覆 `fs.writeFileSync` 計數。放行類變異(檢測置於暫存檔寫入之後)會於 cwd 留下 33 個 `temp-*-x.mjs`,使之後全套之 `unit-buildError` 3 案轉紅——**變異批次須於每個變異後比對 cwd 之項目並清除新增者**(測試規範 §10 第 6 點之同型;本輪首次全套因此 3 紅、清除後方可重跑)。修前原始碼跑新測試亦會因 `{ ...opt }` 展開拋錯之存取器而於 cwd 留下一個暫存檔,同樣須清除。
+- **對拍之樣本須含被改之路徑**:`test-code-in/` 之樣本皆不含 `process.env.NODE_ENV`,內建替換路徑於其上不可觀察;另建含該運算式之 5 個樣本(含 `node_modules` 內之 CJS 套件之 `NODE_ENV` 分支)再對拍,並植入「NODE_ENV 值改變」之變異證其可觀察(320 格 288 格有差)。作法與格數見規則帳本 R27。
+- **dspec V4 丙與〈不得改變〉之取捨**:V4 丙使讀 K3 例外之鍵之函數自動拒非一般物件之 opt;對既有函數新增此類鍵會改變非一般物件 opt 之既有呼叫,本輪保守沿用既有讀法(列待裁示)。
+- **wsemi 之函數於本套件不可用**:內附 wsemip 為 wsemi 之 toolfp 版(檔案處理子集),`getOptReader`、`isPlainObj` 至 1.9.94 皆不在其匯出;本套件不依賴 wsemi 全套,故就地實作(`src/wptCommon.mjs`)並寫入回饋。

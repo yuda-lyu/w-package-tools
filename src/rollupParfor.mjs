@@ -297,6 +297,7 @@ async function rollupParfor(opt = {}) {
         ///轉譯parfor
         let codeRes = await rollupFile({
             ...opt, //沿用設定
+            replace: null, //不支援opt.replace(rollupWorker不沿用此鍵, 僅此處替換會使worker內之碼不被替換而產物前後不一致), 不轉傳給rollupFile(帳本R27)
             fpSrc: fpTempParforSrc,
             fdSrc: './',
             fdTar: '', //須明給空字串為回傳程式碼模式: 上方展開之opt若帶fdTar, rollupFile會改為寫檔並回傳'finish', 產物即成字串finish

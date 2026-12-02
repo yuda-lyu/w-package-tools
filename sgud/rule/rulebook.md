@@ -23,7 +23,7 @@
 | R7 不以文字比對取匯出 | `git grep -n -E "clearExportCode\|let cle[a-z]+ = " -- src` | 0 處(七個比對器已移除;出現即為回到文字比對) |
 | R7 模組包裝與預設匯出 | `git grep -n -E "mdUser\|mdDefault" -- src/rollupWorkerCore.mjs` | inner 函數引數 :158;使用者模組包裝 :352–:355;預設匯出 :358;取用 :107、:113、:245 |
 | R9 iife 限 browser | `git grep -n "formatOut\[iife\] only supports" -- src` | 3 處:`src/rollupWorker.mjs:158`、`src/rollupParfor.mjs:250`、`src/rollupWorkerCore.mjs:1015` |
-| R9 不吞產製錯誤 | `git grep -n -A2 -E "\.catch\(\|catch \(err\) \{" -- src ':!src/*.umd.js'` | 產製 API 無 `.catch`,各 API 之 catch 已無 `console.log(err)`(2026-10-17 起暫存檔清理全經 `src/wptCommon.mjs` 之 `rmTempFile`,其 catch 只印一行警告,見 R20;原 `src/rollupCode.mjs:148`、`src/rollupWorker.mjs:303`、`src/rollupParfor.mjs:336` 已移除;rollupFile 之讀回清理已隨 R14 移除),其餘為 worker 包裝內部之錯誤轉交與建置期語法檢查(`src/rollupWorkerCore.mjs:1129`);`src/buildCheck.mjs` 之 catch 皆把錯誤轉為 RollupError 或重試判定,不印出 |
+| R9 不吞產製錯誤 | `git grep -n -A2 -E "\.catch\(\|catch \(err\) \{" -- src ':!src/*.umd.js'` | 產製 API 無 `.catch`,各 API 之 catch 已無 `console.log(err)`(2026-10-17 起暫存檔清理全經 `src/wptCommon.mjs` 之 `rmTempFile`,其 catch 只印一行警告,見 R20;原 `src/rollupCode.mjs:148`、`src/rollupWorker.mjs:303`、`src/rollupParfor.mjs:336` 已移除;rollupFile 之讀回清理已隨 R14 移除),其餘為 worker 包裝內部之錯誤轉交與建置期語法檢查(`src/rollupWorkerCore.mjs:1129`);`src/buildCheck.mjs` 之 catch 皆把錯誤轉為 RollupError 或重試判定,不印出;`src/wptCommon.mjs` 之 `isPlainObject`、`readOptReplace` 之 catch(2026-12-02 pt808,R27)為判定輸入無效(讀取拋錯即無效,reject `WPT_INVALID_REPLACE`,V11),非吞建置錯誤 |
 | R10 blob URL 釋放 | `git grep -n -E "revokeObjectURL\|revokeUrlBlob\(\)" -- src/rollupWorkerCore.mjs` | inner 自行 revoke :88;outer `revokeUrlBlob` 呼叫 2 處(emitFatal :657、terminate :692),定義 :434(nodejs 空函數)、:442(browser) |
 | R11 使用者可控名稱只作資料 | `git grep -n -E 'JSON\.stringify\((funNames\|evName)\|\$\{(funName\|evName\|name\|nameDist)\}' -- src/rollupWorkerCore.mjs src/rollupWorker.mjs src/rollupParfor.mjs` | 插入模板者只有 `JSON.stringify`:evName :32、:33,funNames :412;`${funName}`/`${evName}` 只出現於錯誤訊息(:926、:929、:947)。出現於模板即違反 |
 | R11/R12 建置期檢查 | `git grep -n -E "has no default export\|has no export,\|evNames only supports\|is reserved by\|has syntax error\|is not a non-empty string" -- src` | 7 處,皆在 `src/rollupWorkerCore.mjs`:funNames :926、:929;evNames :943、:947;匯出 :1115、:1118;inner 語法 :1130 |
@@ -38,6 +38,10 @@
 | R18 清空 | `npx mocha --no-parallel test/unit-cleanFolder.test.mjs --timeout 180000` | 56 passing(2026-11-30 pt737c;Windows。POSIX 略過被占用 1 條與掛載點型連結 15 條) |
 | R26 路徑在基準夾內以分段判定 | `npx mocha --no-parallel test/unit-pathInside.test.mjs --timeout 180000` | 87 passing、1 pending(2026-11-30 pt737,Windows;pending 為 posix 大小寫列) |
 | R26 站點盤點 | `git grep -n --untracked -E "isInside\(\|isOutside\(\|path\.relative\(\|startsWith\([^)]*(\.\.\|path\.sep)" -- src bin ':!src/*.umd.js'` | 見 R26 站點表;新增之路徑內外判定一律經 `docsCommon.isInside` 或等價之分段判定 |
+| R27 opt.replace 讀取與檢測單一擁有者 | `git grep -n --untracked -E "readOptReplace\(" -- src ':!src/*.umd.js'` | 4 行:`src/wptCommon.mjs` 定義 1、呼叫 3(`src/rollupFile.mjs`、`src/rollupFiles.mjs`、`src/rollupCode.mjs`);其餘檔不得自寫讀取 `opt.replace` |
+| R27 替換表以 `values` 傳外掛 | `git grep -n -E "'values': \{" -- src/rollupFile.mjs` | 1 行(不得展開於 `replace({…})` 之頂層) |
+| R27 rollupParfor 不轉傳 | `git grep -n -E "replace: null" -- src/rollupParfor.mjs` | 1 行 |
+| R27 opt.replace | `npx mocha --no-parallel test/unit-rollupReplace.test.mjs --timeout 180000` | 131 passing(約 15 秒;①替換 12、②未給 11、③賦值 2、④無效輸入 32 項 × 3 API ＋ 2、⑤內建同鍵 4、V17 3、rollupParfor 1);修前原始碼 13 passing(②之 11 案行為保持、有效輸入對照 1、rollupParfor 不轉傳 1)、118 failing |
 | R18 wsemip 取用總數 | `git grep -n -o -E "\bw\.[A-Za-z0-9]+" -- 'src/*.mjs' 'gRollup*.mjs' \| grep -v -E "^src/rollupParfor\.mjs:(4[7-9]\|[5-9][0-9]\|1[0-6][0-9]\|17[0-8]):" \| wc -l`(**用 Git Bash 之管線**,不用 PowerShell) | 112 = 站點 111(含 `src/buildCheck.mjs:628`,其 `w` 由 `cleanFolder.mjs:17`、`rollupFiles.mjs` 傳入;2026-10-17 `rollupFiles.mjs` 增 `w.isarr`、`w.isobj` 各 1 處供 `fns` 檢查(R19 站點 29),原為 110＝109＋1)＋註解 1(`src/rollupWorkerCore.mjs:371`);`src/rollupParfor.mjs:47-178` 為 genParforCode 模板(自 `function genParforCode(` 至其結尾 `}`),其 `w` 是 `wpf.umd.js`,不計。數字變動即有新站點,須補下方〈wsemip 站點全集與判準〉 |
 | R18 wsemip 版本敏感站點 | `git grep -n -E "\bw\.(fsCleanFolder\|fsCreateFolder\|fsGetFilesInFolder\|pmSeries\|pmMap)\(" -- 'src/*.mjs' 'gRollup*.mjs'` | 輸出 10 行 = 9 處 wsemip 站點(`gRollup{Code,File,Parfor,Worker}.mjs` 之 fsCleanFolder ×4、`src/buildCheck.mjs:628`、`src/getFiles.mjs:9`〔須帶 `{ levelLimit: 1 }`,見下一列〕、`src/rollupFile.mjs:90`、`src/rollupFiles.mjs:51`、`src/rollupVueToHtml.mjs:84`)＋ 1 行 `src/rollupParfor.mjs:137` 之 pmMap(模板內,屬 wpf,非 wsemip) |
 | R18 wsemip 契約守門 | `npx mocha --no-parallel test/unit-wsemipContract.test.mjs --timeout 180000` | 22 passing(2026-11-26 m667a;含內附三 bundle 同版 1 條、getFiles 站點 5 條);升級內附 wsemip 時,紅燈處即須逐站重評之處 |
@@ -45,7 +49,7 @@
 | R18 內嵌 bundle 版本(wsemip、wpf 兩檔須同版;不同版即須說明) | `git grep -n -E "^ \* (wsemip\|wpf\|wpf_pmSeries) v[0-9.]+" -- src/wsemip.umd.js src/wpf.umd.js src/wpf_pmSeries.umd.js` | 3 行皆 `v1.9.80`(2026-11-26 排程第 667 項 m667a 自 1.9.18 換入;此前 3 行皆 `v1.9.18`,2026-10-17 任務20261017051850 run01;`test/unit-wsemipContract.test.mjs` 之「三個 bundle 同版」守門) |
 | R19 字串拒絕(應 0) | `git grep -n --untracked -E "Promise\.reject\(['\"\`]\|throw ['\"\`]" -- src ':!src/*.umd.js'` | 0 行(修前 27 處,見 R19 站點表);出現即為以字串 reject/throw |
 | R19 Promise.reject 全部 | `git grep -n --untracked -E "Promise\.reject\(" -- src ':!src/*.umd.js'` | 2 行:`src/wptCommon.mjs:36`(`rejectWpt`)與 `src/rollupParfor.mjs:70`(parfor 模板內就地建立之 Error);他處新增 reject 一律經 `rejectWpt` |
-| R19 單一擁有者 | `git grep -n --untracked -E "rejectWpt\(\|wptError\(" -- src ':!src/*.umd.js'` | **2026-11-02 起 40 行**(＝下列 30 行＋R21/R24 之 `wptError` 10 處:`src/genDocsExams.mjs` 5、`src/genDocsDist.mjs` 4、`src/docsCommon.mjs` 1〔`readOpt` 之 `WPT_DOCS_INVALID_OPT`,兩函數共用〕)。原 30 行 = `src/wptCommon.mjs` 定義 2(:19、:25)＋呼叫 28(`rejectWpt` 27(含 `src/rollupFiles.mjs:42` 之 `WPT_INVALID_FNS`)、`wptError` 1 於 `src/buildCheck.mjs:571` 之 `fail`);第一引數須為 `'WPT_…'` 字面值(`test/unit-rejectShape.test.mjs` 靜態守門) |
+| R19 單一擁有者 | `git grep -n --untracked -E "rejectWpt\(\|wptError\(" -- src ':!src/*.umd.js'` | **2026-12-02 pt808 起 44 行**(＝2026-11-02 起之 40 行＋R27 之 `rejectWpt('WPT_INVALID_REPLACE', …)` 3 站〔`src/rollupFile.mjs`、`src/rollupFiles.mjs`、`src/rollupCode.mjs`〕＋`src/wptCommon.mjs` 之 `MSG_INVALID_REPLACE` 說明註解內之呼叫示例 1 行)。**2026-11-02 起 40 行**(＝下列 30 行＋R21/R24 之 `wptError` 10 處:`src/genDocsExams.mjs` 5、`src/genDocsDist.mjs` 4、`src/docsCommon.mjs` 1〔`readOpt` 之 `WPT_DOCS_INVALID_OPT`,兩函數共用〕)。原 30 行 = `src/wptCommon.mjs` 定義 2(:19、:25)＋呼叫 28(`rejectWpt` 27(含 `src/rollupFiles.mjs:42` 之 `WPT_INVALID_FNS`)、`wptError` 1 於 `src/buildCheck.mjs:571` 之 `fail`);第一引數須為 `'WPT_…'` 字面值(`test/unit-rejectShape.test.mjs` 靜態守門) |
 | R19/R20 拒絕值形狀與暫存檔清理 | `npx mocha --no-parallel test/unit-rejectShape.test.mjs test/unit-tempCleanup.test.mjs --timeout 180000` | 85 passing(unit-rejectShape 68:站點 28 × 2 組(訊息鎖定、帶碼 Error)＋站點 29 之 fdTar 不被清空 1＋靜態守門 1＋cleanFolderStrict 10(格式 5、輸入檢查 1、前置 lstat 失敗 1、NUL 與無原型物件 1、win32 大小寫別名 1(POSIX 略過)、Windows 實測 1(POSIX 略過));unit-tempCleanup 17:3 API × 3＋靜態守門 1＋rmTempFile 重試與路徑語意 7) |
 | R20 暫存檔清理單一擁有者 | `git grep -n --untracked -E "rmTempFile\(\|console\.log\(\s*err\s*\)" -- src ':!src/*.umd.js'` | `rmTempFile(` 4 行:`src/wptCommon.mjs:34` 定義＋`src/rollupCode.mjs:146`、`src/rollupWorker.mjs:301`、`src/rollupParfor.mjs:337` 呼叫;`console.log(err)` 0 行(修前 3 處) |
 | R18 wpf 模板取用(`w` 為 wpf,非 wsemip) | `sed -n '/^function genParforCode(/,/^}/p' src/rollupParfor.mjs \| grep -o -E "\bw\.[A-Za-z0-9]+" \| sort \| uniq -c` | `cint`×2、`isbol`×1、`isearr`×1、`iseobj`×1、`isfun`×2、`ispint`×2、`pmMap`×1(10 取用、7 函數);出現第 8 個函數即須確認 wpf 已匯出(`unit-wpfContract` 自模板推導,會紅) |
@@ -397,6 +401,7 @@
 | 27 | rollupParfor 產物(`genParforCode` 模板)之 cb 檢查 | `cb is not a function, need to set opt.returnResult to true` | `WPT_PARFOR_NO_CB` | 以新產製之 parfor 產物呼叫(未給 cb 且 returnResult 非 true);**只影響新產製之產物**(同 R1) |
 | 28 | `cleanFolderStrict`(原已為 Error,無碼) | 見 ④ | `WPT_CLEAN_FOLDER` | R18 之各清空失敗;前置 lstat 失敗(注入 ENOTDIR/EACCES/EPERM、路徑含 NUL);無原型物件;win32 大小寫別名 |
 | 29 | `rollupFiles` 之 `fns` 無效(審計發現之間接站點;原由 wsemip 之 `pmSeries` 以字串 `rs is not an array or object` 拒絕,且已先清空 fdTar) | `invalid opt.fns: need a file name string or an array of file name strings` | `WPT_INVALID_FNS` | 未給 `fns`;須於清空前拒絕(fdTar 內既有檔不被動) |
+| 30–32(2026-12-02 pt808,R27) | `rollupFileCore`、`rollupFiles`、`rollupCode` 之 `opt.replace` 無效(輸入參數之檢測機制 V19、V20) | `invalid opt.replace: must be an object of non-empty keys and string values`(固定,不含傳入之值) | `WPT_INVALID_REPLACE` | `test/unit-rollupReplace.test.mjs`(無效輸入 32 項 × 3 API,逐字相等訊息、`code`、`instanceof Error`、堆疊首框為各站所在檔、錯誤物件之檢視文字不含傳入之值);須於建立 fdTar、清空 fdTar、寫暫存檔之前拒絕(V17) |
 
   **刻意不套**(已為 Error 物件,P1 範圍為字串拒絕,沿用): `src/rollupWorker.mjs` 之 `mergeCore` 內 `invalid runin[<runin>]`(runin 已於前正規化,不可達)、`genParforCode` 模板內 `pgs is not an effective array or object`(產物執行期)、inner 模板內 `function[<x>] is not a function in worker`(base64 內嵌於 worker)。無 `code`;日後若要統一另案處理。
   **刻意不套(待裁示)**:worker 產物(outer/inner 模板,亦內嵌於 parfor 產物)之**執行期錯誤值**——outer 之 `errDead` 初值 `worker is dead`、`invalid worker`、`worker has been terminated`(`rejectPendings`/`emitError`/死後呼叫)、`worker exit, code[n]`(`emitFatal`)、`worker messageerror`(兩端)、inner `sendMessage` 兜底之 `<描述> could not be cloned: <原因>`(經 `dataRecv.msg` 以字串 reject)等。它們是 R3 之執行期契約(訊息文字為契約的一部分,`test/rollupWorker.test.mjs` 以字串文字斷言),且以事件/`pm.reject(變數)` 形式傳出而非 `Promise.reject('…')` 字面值;改為 Error 即改變所有已產製、已發布 worker 產物之執行期行為(產物自含,僅新產製者生效),屬契約變更,未經裁示不動(外審 opus1 F1;其實測:parfor 產物中 core `process.exit(1)` → 呼叫端得字串 `worker exit, code[1]`,w-pksupdate 判定 null——該情境屬應用執行期,不在建置腳本的失敗偵測範圍)。若日後裁示統一,建議碼 `WPT_WORKER_DEAD`/`WPT_WORKER_TERMINATED`/`WPT_WORKER_EXIT`/`WPT_WORKER_CLONE`/`WPT_WORKER_MESSAGEERROR`,並同步改 R3 與其測試。
@@ -518,6 +523,38 @@
 
 - **測試**:`test/unit-pathInside.test.mjs`(88:`isInside` 表列〔`..foo`、`..`、`../x`、基準夾本身、子項、絕對路徑在外、Windows 大小寫與另一磁碟〕,及上表 6 個呼叫點各一組表列,含「僅字面路徑在內」「僅實際路徑在內」之連結案;另一磁碟以本機不存在之磁碟代號驗)。2026-11-30 變異 21 個:20 殺、1 等價(拿掉 `r === ''` 子句,空字串本即滿足其後各條件)。
 
+### R27 `rollupFile`、`rollupFiles`、`rollupCode` 之 `opt.replace`:自訂替換表,給了而無效即拒,檢測先於任何副作用
+
+(2026-12-02 任務 pt808 新增;排程第 808 項之前置。需求出處:使用端(無 Gitea 編號,由排程派工)——被打包之相依於執行期讀 `process.env.<名>`,瀏覽器版須於建置時替換,否則載入後每次呼叫 `ReferenceError: process is not defined`。)
+
+- **規則**:
+  1. `opt.replace` 為一般物件,鍵為原始碼(含被打包之相依)內之運算式字串、值為替換後之程式碼字串;經 `@rollup/plugin-replace`(`preventAssignment: true`)與內建之 `process.env.NODE_ENV` 並存。**替換表以外掛之 `values` 選項傳入,不展開於選項頂層**:頂層形式下使用者之鍵若為 `include`、`exclude`、`delimiters`、`sourceMap`、`sourcemap`、`objectGuards`、`preventAssignment`(外掛 6.0.3 於 `getReplacements` 刪除之鍵)或 `values`,會被當外掛選項而非替換項。
+  2. 未給(`opt.replace` 為 `undefined`、`null`;V5)、或 `{}`:不替換,產物與未有此選項時**逐位元組相同**(對拍見下)。
+  3. **K3 例外**(本選項決定產物內容):給了而無效即 reject,不視為未給。無效:非一般物件(陣列、函數、數字、字串、布林、類別實例、`Map`、`Date`、包裝物件、原型為一般物件之物件;判定同 wsemi `isPlainObj`:原型為 `Object.prototype` 或 `null`,含他 realm 之原生 `Object` 原型,不讀 `Symbol.toStringTag`);鍵為空字串;鍵為 `__proto__`(外掛以 `Object.assign({}, values)` 複製值表,此自有鍵被當原型設定而靜默遺失);鍵與內建同(`process.env.NODE_ENV`,不得覆蓋內建;只比對完整字串,尾端空白等不同者為另一鍵);值非原始字串(空字串有效,表示刪除該運算式);讀取拋錯(存取器、已撤銷之 Proxy、陷阱拋錯;V11)。任一項無效整體 reject,不部分套用。
+  4. 失敗通道:`Promise` reject,`WPT_INVALID_REPLACE` 碼之 `Error` 物件(R19),訊息固定 `invalid opt.replace: must be an object of non-empty keys and string values`(V19),**不含傳入之鍵與值**(V20)。
+  5. **檢測先於任何副作用**(V17):`rollupFile` 於建立 `fdTar` 之前;`rollupFiles` 於清空 `fdTar` 之前;`rollupCode` 於寫暫存檔之前。`rollupFiles`、`rollupCode` 以檢測當下之快照轉傳給 `rollupFile`(各檔用同一份、`{ ...opt }` 不含繼承者)。
+  6. opt 本身:一般物件只讀自有屬性 `replace`(存取器以 opt 為 `this` 呼叫一次);**非一般物件之 opt(類別實例、函數等)沿用本檔其餘鍵之讀法(`opt.replace`,含繼承者),不拒絕**——否則 V4 丙(K3 例外之鍵自動拒非一般物件之 opt)會改變既有非一般物件 opt 之呼叫行為(任務〈不得改變〉),見下〈待裁示〉。不可讀之 opt(已撤銷之 Proxy)仍於上方之既有讀取(`_.get(opt, 'bLog')`、`opt.fns`、`_.get(opt, 'name')`)以原 `TypeError` 拒絕,行為不變。
+  7. `rollupWorker`、`rollupWorkerCore`、`rollupParfor`、`rollupVueToHtml` **不支援**:前二者本即不沿用此鍵,`rollupParfor` 以 `replace: null` 明示不轉傳給其末段之 `rollupFile`(否則只替換外層 wrapper 而 worker 內之碼不被替換,產物前後不一致);`rollupVueToHtml` 本即不轉傳 opt。
+- **站點全集與判準**:
+
+| 站點 | 判準 |
+|---|---|
+| `src/wptCommon.mjs` `readOptReplace`、`isPlainObject`、`KEY_NODE_ENV`、`MSG_INVALID_REPLACE` | 單一擁有者;其餘檔不得自寫讀取或判定 |
+| `src/rollupFile.mjs` `rollupFileCore`(bLog 讀取之後、`getPks` 之前) | 已套:檢測;外掛 `values` 傳入 |
+| `src/rollupFiles.mjs`(`fns` 檢查之後、`cleanFolderStrict` 之前) | 已套:檢測、快照轉傳 |
+| `src/rollupCode.mjs`(`bLog` 之後、寫暫存檔之前) | 已套:檢測、快照轉傳 |
+| `src/rollupParfor.mjs` 末段 `rollupFile({ ...opt, replace: null, … })` | 已套:不轉傳 |
+
+- **盤點指令**:見頂部表 R27 列。
+- **測試**:`test/unit-rollupReplace.test.mjs`(見三)。**對拍(L3,2026-12-02 pt808;工具 `tmp/` 臨時腳本,不入版控)**:修前(HEAD 之 `src`)與修後同一組輸入逐位元組比對——①樣本 `test-code-in/` 6 檔 × format es/umd/iife/cjs × bMinify 開關 × runin browser/nodejs × `NODE_ENV` 未設與 `production` 之回傳模式、寫檔模式(整個輸出樹雜湊,含 `.map`)、`rollupFiles` 寫檔與回傳模式、`rollupCode` 4 格,共 156 格 0 差異;`replace` 為 `undefined`、`null`、`{}` 各 36 格對修前 0 差異;②原樣本不含 `process.env.NODE_ENV`,內建替換路徑於其上不可觀察,另以含該運算式之 5 個樣本(直接引用、條件、CJS、`$process.env.NODE_ENV`、後接 `.length`、賦值、`==`、`typeof`、`node_modules` 內之 CJS 套件之 `NODE_ENV` 分支)× format 4 × bMinify 2 × runin 2 × `NODE_ENV` 4 種(未設、`production`、`development`、含引號與反斜線者)共 320 格 0 差異,植入「NODE_ENV 值改變」之變異則 288 格有差(證該路徑於此輸入下可觀察)。工具自證:改一格、少一格、多一格、多寫一檔、少寫一檔、改一個字元皆被判為不同;正對照(`exports`→`exports2`)24 格有差、負對照(替換為自身、無命中之鍵)0 差。
+- **已知限制與待裁示**:
+  - 〈待裁示 1〉內附 `src/wsemip.umd.js`(1.9.80)無 `getOptReader`(wsemi 1.9.82 起)與 `isPlainObj`(1.9.91 起),**wsemi 之 toolfp bundle(wsemip 之來源)於 1.9.94 亦不匯出此二函數**;任務禁止升級依賴且本套件不依賴 `wsemi` 全套,故就地實作語意相同之 `readOptReplace` 與 `isPlainObject`(判定逐項對齊 wsemi `_plainKind.mjs`、`rd.strict` 之讀取規則)。待 wsemi 於 toolfp 納入後改用並刪除就地版。
+  - 〈待裁示 2〉非一般物件之 opt 之處置(規則 6):沿用不拒絕,或依 V4 丙改拒 `invalid opt: must be a readable object`(破壞性)。
+  - 外掛只保護 `=` 賦值左側;`process.env.X += 1` 之左側仍被替換,成為無效賦值目標而**建置失敗**(rollup 解析錯誤,不靜默產出錯誤之碼;測試釘住)。
+  - 外掛之識別字界線:鍵之前不得緊接識別字字元,之後不得緊接識別字字元或 `.`;故 `process.env.X` 不替換 `process.env.X.length` 內之該段,須另給 `'process.env.X.length'` 之鍵。
+  - 值為使用者提供之程式碼,不做語法檢查;不合法者由 rollup 解析時失敗。
+  - 存取器型之 `opt.replace`(於 `rollupFiles`、`rollupCode` 之 `{ ...opt }` 展開時再被讀一次)以快照覆蓋,下游只見檢測當下之值;展開時之該次讀取拋錯屬病態輸入,不處理。
+
 ## 二、已確立的單一擁有者
 
 | 決定 | 擁有者 | 備註 |
@@ -528,6 +565,7 @@
 | 部署 `-d` 資料夾至 gh-pages(R23) | `bin/gh-pages.mjs` | 各套件 `package.json` 之 `"deploy": "gh-pages -d docs"` 解析至此 bin;**職責僅部署**,不提供 dist(`--no-dist`、`--dist-map` 已移除) |
 | `genDocsExams`／`genDocsDist` 共用之走訪(連結不跟進)、複製、opt 讀取(R21、R24) | `src/docsCommon.mjs` 之 `toPosix`、`isInside`、`walk`、`copyFile`、`readOpt` | 內部用,不入 jsdoc;兩函數不各自再寫一份;`isInside` 為路徑在基準夾內之判定單一擁有者(R26) |
 | lstat 為資料夾而實際位於他處(掛載點型目錄連結)之判定(R18) | `src/buildCheck.mjs` 之 `isRedirectDir` | 只供 `cleanFolderStrict`;內部匯出供測試,不入 jsdoc |
+| `opt.replace` 之讀取、檢測與一般物件判定(R27) | `src/wptCommon.mjs` 之 `readOptReplace`、`isPlainObject`(常數 `KEY_NODE_ENV`、`MSG_INVALID_REPLACE`) | 內部用,不入 jsdoc;`rollupFile`、`rollupFiles`、`rollupCode` 三處呼叫,不各自再寫;就地實作乃因內附 wsemip 無 `getOptReader`、`isPlainObj`(待 wsemi toolfp 納入後改用,見 R27〈待裁示 1〉) |
 | worker 致命失敗之處置(標記死亡、整批 reject、emit error) | `wrapWorker` 之 `emitFatal` | 新增致命路徑一律經此 |
 | pending 之登記與 settle | `wrapWorker` 之 `pendings`(以呼叫 id 為鍵):正常 settle 在 `recvMessage` 之 return,異常清理在 `rejectPendings` | emitError、terminate、messageerror 皆經 rejectPendings;不經對外之 ev |
 | 死後呼叫之 reject 原因 | `wrapWorker` 之 `errDead` | 建立失敗、terminate 處設定;崩潰沿用 `worker is dead` |
@@ -560,6 +598,7 @@
 
 | 項目 | 說明 | 流程/護欄 | 檔案 |
 |---|---|---|---|
+| opt.replace(R27;2026-12-02 pt808) | ①鍵於主模組、ESM 相依、CJS 相依、壓縮與 umd、寫檔與回傳模式、`rollupFiles`、`rollupCode` 皆被替換,與內建 `NODE_ENV` 並存,外掛選項名作鍵為替換項,識別字界(`.length`);②未給、`undefined`、`null`、`{}`、`Object.create(null)`、不命中之鍵:4 format × 壓縮 2 之產物逐位元組相同,`rollupFiles`、`rollupCode` 同,呼叫端 opt 不被改寫;③賦值左側保留、`==` 左側替換、`+=` 建置失敗;④無效輸入 32 項(非一般物件 12、空鍵 2、值非字串 11、`__proto__` 1、讀取拋錯 5〔含已撤銷與陷阱拋錯之 Proxy、拋錯之存取器〕、存取器回傳無效值 1)× 3 API;⑤與內建同鍵(單獨、並存、三 API、尾端空白不算同鍵);V17(`fdTar` 不建立、`fdTar` 既有檔不清、`rollupCode` 不寫暫存檔);非一般物件 opt(類別實例)沿用;`rollupParfor` 不轉傳 | 夾具(主模組＋ESM 相依＋CJS 相依)寫於 `test/_tmp/rollupReplace/`;無效輸入帶標記字串 `CANARY-PT808`,斷言訊息逐字等於固定訊息且錯誤物件之 `util.inspect` 不含之;`rollupCode` 不寫暫存檔以子程序包覆 `fs.writeFileSync` 觀察(含有效輸入之對照);修前紅以 `git archive HEAD src` 之副本為鏡像根(`tmp/…/pre/{src,test}`,不建連結);變異 25 個(`tmp/…/mutate.mjs`,鏡像根逐一植入、`--bail`)皆殺,對照組(僅附加註解)全綠 | `test/unit-rollupReplace.test.mjs` |
 | 宿主隔離(R1) | 各型產物 import 不增宿主 process 監聽;宿主錯誤只由 Node 印一次並 exit 1 | ①乾淨子程序,且以 **CommonJS `-e`** 起(`--input-type=module` 會被子程序內之 eval worker 繼承而壞掉)②全部事件增量,非絕對值 ③子程序回報匯出型別作正向對照 ④錯誤先建立再拋,計 `Error: <訊息>` 行 ⑤只計數之子程序主動 exit ⑥spawnSync 帶 timeout ⑦產物明文靜態守門 | `test/rollupWorker.test.mjs`、`test/rollupParfor.test.mjs`、`test/tools/hostProbe.mjs` |
 | 生命週期(R3 ①~④) | terminate 時 pending、terminate 後呼叫、三模式建立失敗 | 持久實體須取新實例(`impCopy` 複製為新檔名再 import,UMD 以檔名快取);建立失敗以 `withCtorFail` 暫換 `worker_threads.Worker`(UMD 於呼叫時才取用模組物件之 Worker),finally 必還原 | `test/rollupWorker.test.mjs` |
 | messageerror(R3 ⑤) | 兩方向 × 持久／每次新建 | 真實之反序列化失敗難以製造,以 Node 於該情形發出之事件模擬:宿主端以 `withCtorSpy` 攔截 Worker 建構取得實體後 `emit('messageerror', err)`;worker 端由 fixture(`tmsgerr`)於 worker 內 `parentPort.emit('messageerror', err)`;斷言 reject、error 事件、之後仍可呼叫 | `test/rollupWorker.test.mjs`、`test-code-in/gWorker7_ObjCrash.mjs`、`test-code-in/gWorker8_FunCrash.mjs`(`hang`) |
@@ -628,6 +667,7 @@
 
 | 日期 | 變更 | 可觀察差異 | 生效條件 |
 |---|---|---|---|
+| 2026-12-02(pt808,未發布、未改版) | R27:`rollupFile`、`rollupFiles`、`rollupCode` 新增 `opt.replace`(新增選項,非破壞:未給時產物逐位元組相同);`@rollup/plugin-replace` 之替換表改以外掛之 `values` 選項傳入(未給時與原頂層寫法等價);`rollupParfor` 之末段 `rollupFile` 明給 `replace: null`(不轉傳) | 給了無效之 `opt.replace`(非一般物件、空鍵、`__proto__`、與內建同鍵、值非字串、讀取拋錯)reject `WPT_INVALID_REPLACE`,先於建立 `fdTar`、清空 `fdTar`、寫暫存檔;原本帶此鍵之呼叫(此鍵曾被忽略)若其值無效,今 reject | 呼叫端之 opt 帶 `replace` 鍵時;其餘不變 |
 | 2026-11-30(pt737、pt737b) | R26:`isInside` 改分段判定;R18:清空目標為掛載點型目錄連結即拒(含指向同一上層內他項者,pt737b) | `..` 起首之子項判為在內:`genDocsDist` 對其重疊即拋、`genDocsExams` 之目標重疊即拋／`opt.files` 接受／dist 引用改寫／`fdTarDist` 內不改寫;清空掛載點型目錄連結,或實際路徑取不到、補判時上層列舉失敗之目標拋 `WPT_CLEAN_FOLDER`(README〈Breaking changes〉) | 升級本套件即生效 |
 | 2026-11-26 排程第 667 項 m667a(`package.json` 為 1.1.31 時,未提交) | 內附 wsemi bundle 三檔(`wsemip`、`wpf`、`wpf_pmSeries`)1.9.18 → 1.9.80(R18;wsemi 破壞性變更紀錄第 83 項:列舉函數第 2 參數由 `levelLimit` 改 `opt`,未給即窮舉全部);`getFiles` 之 `w.fsGetFilesInFolder(fd)` 同批改為 `w.fsGetFilesInFolder(fd, { levelLimit: 1 })` | `getFiles(fd)` 之回傳不變(仍只第 1 層之檔名);`cleanFolder`/`rollupFiles` 清空失敗之錯誤訊息少 `syscall[…]` 一段(如 `code[EPERM] attempts[11]`),`cause` 為去除路徑之 Error(`operation failed (code EPERM)`,無 `path`/`syscall`);fd 非資料夾時 `getFiles` 拋之訊息由 `fd[<路徑>] is not a folder` 改 `invalid fd: must be an existing folder`(不帶路徑);opt 值為包裝物件(`new String` 等)者由視為原始值改為非原始值;其餘 0 差異(探測 wsemip 4208 格、wpf 581 格,見 R18 末段) | 直接生效;下游無須動作 |
 | 2026-11-11 任務20261111182635 pt395(1.1.25 之後,未發布) | rollup 3.30.0 → 4.67.4、`@rollup/plugin-commonjs` 24 → 29.0.3、`-node-resolve` 15 → 16.0.3、`-replace` 5 → 6.0.3、`-terser` 0.4 → 1.0.2(terser 5.51.2)、`-json` 宣告 ^6.1.0;`@babel/eslint-parser` lock 7.28.6 → 7.29.9(宣告不變);R17②之判定程式不變 | 產物程式碼改變、行為不變:rollup 4 依呼叫端常數剪除分支、內聯常數別名(4 包下游:wsemi −0.69%、w-component-vue −0.41%、Node 端 umd −0.42%;含 worker 之包 +3.55%,因其 lock 之 terser 5.16.8 換成 5.51.2,同 terser 下 rollup 4 −206 bytes);commonjs 29 之 `strictRequires` 預設由 `"auto"` 改 `true`(CJS 相依包於函數、首次 require 時執行;依賴舊提升順序者結果可能不同,外審夾具實測 `not-ready` → `ready`);node-resolve 16 於 `exports` 條件加入 `production`(`NODE_ENV` 為其他值時 `development`),帶此條件之相依改取該入口(全庫已提交 dist 之 152 個 `.map` 內被打包者 0 個帶此條件);replace 6 只替換完整識別子(`$process.env.NODE_ENV` 不再誤替換);建置期檢查之錯誤訊息前加 `[plugin wpt-build-check] `(仍為 RollupError、pluginCode 不變);rollup 4 依平台載入 optional 之原生二進位(`--omit=optional` 或跨平台複製 node_modules 即無法載入);`.map` 不再有 `sourcesContent` 鍵(原為 null)、`sources`/`names`/`mappings`/`x_google_ignoreList` 改變;建置訊息(循環相依、瀏覽器包含 Node 內建模組)相同;umd 頂層宣告 `__filename` 由建置失敗(`WPT_IMPORT_META_SHIM`)改為照常(rollup 4 改名避讓),umd 頂層 `location` 與非模組作用域之同名宣告照舊失敗;逐字或長度比對產物之測試會轉紅 | 各套件升級 w-package-tools 後重建;使用端根目錄之 rollup 3 不影響(npm 巢狀安裝 4) |

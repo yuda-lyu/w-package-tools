@@ -17,7 +17,7 @@ import pluginTransformRuntime from '@babel/plugin-transform-runtime'
 import rollupBabel from './rollupBabel.mjs' //取代@rollup/plugin-babel(其peer至7.1.0仍為@babel/core ^7), 帳本R25
 import getPks from './getPks.mjs'
 import { genBuildCheck } from './buildCheck.mjs'
-import { rejectWpt } from './wptCommon.mjs'
+import { rejectWpt, readOptReplace, KEY_NODE_ENV, MSG_INVALID_REPLACE } from './wptCommon.mjs'
 
 
 // let babelForJs = babel
@@ -53,6 +53,7 @@ import { rejectWpt } from './wptCommon.mjs'
  * @param {Array} [opt.mainFields=null] 輸入取用套件內環境入口時，可強制給予循序入口陣列，各入口可選'browser'、'module'、'main'，給予null則代表用rollup內建，預設null
  * @param {Object} [opt.globals={}] 輸入指定內外模組的關聯性物件，預設{}
  * @param {Array} [opt.external=[]] 輸入指定內部模組需引用外部模組陣列(字串以全名比對，深層子路徑須另列全名或改給RegExp)，未列入且無法解析之裸引用(Node內建模組除外)建置即失敗，預設[]
+ * @param {Object} [opt.replace=null] 輸入於建置時替換原始碼(含被打包之相依)內運算式之物件，鍵為原始碼內之運算式字串(如'process.env.USE_CACHE')、值為替換後之程式碼字串(須為合法程式碼，如'"abc"'、'false'、'void 0')，經@rollup/plugin-replace(preventAssignment: true)與內建之'process.env.NODE_ENV'並存；以整個識別字為界(前後不得緊接識別字字元，後方不得緊接'.')，故'process.env.X'不替換'process.env.X.length'中之該段；賦值左側('process.env.X = 1'，僅'='，不含'+='等)不替換。未給(undefined、null)則不替換，產物與未有此選項時逐位元組相同。本選項決定產物內容，給了而無效即reject(WPT_INVALID_REPLACE，訊息'invalid opt.replace: must be an object of non-empty keys and string values'，不含傳入之值)，不視為未給，且先於任何寫檔或建立資料夾：須為一般物件(原型為Object.prototype或null；陣列、函數、類別實例、Map等無效)、鍵不得為空字串或'__proto__'、不得與內建同鍵('process.env.NODE_ENV')、值須為原始字串(空字串有效，表示刪除該運算式)，鍵之讀取或值之讀取拋錯亦無效；空物件{}有效(不替換)。rollupWorker、rollupParfor、rollupVueToHtml不支援本選項，預設null
  * @param {Boolean} [opt.bLog=true] 輸入是否顯示預設log布林值，預設true
  */
 async function rollupFile(opt = {}) {
@@ -76,6 +77,12 @@ async function rollupFileCore(opt = {}, internal = {}) {
     let bLog = _.get(opt, 'bLog', null)
     if (!w.isbol(bLog)) {
         bLog = true
+    }
+
+    //replace, 帳本R27: 使用者之替換表, 須先於任何副作用(fdTar之建立)檢測; K3例外, 給了而無效即reject, 不視為未給; 讀取置於bLog之後, 使不可讀之opt(已撤銷之Proxy)仍於上方以原TypeError拒絕(未給時行為不變)
+    let rep = readOptReplace(opt)
+    if (!rep.ok) {
+        return rejectWpt('WPT_INVALID_REPLACE', MSG_INVALID_REPLACE)
     }
 
     //pkg
@@ -263,9 +270,14 @@ async function rollupFileCore(opt = {}, internal = {}) {
 
     plugins.push(json())
 
+    //replace, 替換表以values給外掛(不展開於選項頂層): 使用者之鍵若為include、exclude、delimiters、sourceMap、preventAssignment、objectGuards、values等外掛之選項名, 於頂層會被當選項而非替換項(帳本R27);
+    //內建之NODE_ENV置前, 使用者之鍵已於readOptReplace拒絕與之同鍵, 故不會覆蓋; 未給時values僅有NODE_ENV一項, 與原頂層寫法等價(產物逐位元組相同)
     plugins.push(replace({
         'preventAssignment': true,
-        'process.env.NODE_ENV': JSON.stringify(env)
+        'values': {
+            [KEY_NODE_ENV]: JSON.stringify(env),
+            ...(rep.given ? rep.values : null),
+        },
     }))
 
     if (extIn === 'vue') {

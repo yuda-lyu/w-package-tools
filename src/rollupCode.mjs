@@ -2,7 +2,7 @@ import fs from 'fs'
 import _ from 'lodash-es'
 import w from './wsemip.umd.js'
 import rollupFile from './rollupFile.mjs'
-import { rejectWpt, rmTempFile } from './wptCommon.mjs'
+import { rejectWpt, rmTempFile, readOptReplace, MSG_INVALID_REPLACE } from './wptCommon.mjs'
 
 
 /**
@@ -24,6 +24,7 @@ import { rejectWpt, rmTempFile } from './wptCommon.mjs'
  * @param {Array} [opt.mainFields=null] 輸入取用套件內環境入口時，可強制給予循序入口陣列，各入口可選'browser'、'module'、'main'，給予null則代表用rollup內建，預設null
  * @param {Object} [opt.globals={}] 輸入指定內外模組的關聯性物件，預設{}
  * @param {Array} [opt.external=[]] 輸入指定內部模組需引用外部模組陣列(字串以全名比對，深層子路徑須另列全名或改給RegExp)，未列入且無法解析之裸引用(Node內建模組除外)建置即失敗，預設[]
+ * @param {Object} [opt.replace=null] 輸入於建置時替換原始碼(含被打包之相依)內運算式之物件，鍵為運算式字串、值為替換後之程式碼字串，規則同rollupFile之opt.replace(未給則不替換且產物不變；給了而無效即reject，WPT_INVALID_REPLACE，且先於寫入暫存檔與任何建置)，預設null
  * @param {Boolean} [opt.bLog=true] 輸入是否顯示預設log布林值，預設true
  */
 async function rollupCode(codeSrc, opt = {}) {
@@ -109,6 +110,12 @@ async function rollupCode(codeSrc, opt = {}) {
         bLog = true
     }
 
+    //replace, 帳本R27: 先於寫入暫存檔檢測(輸入參數之檢測機制V17), 無效即reject; 有效者以快照轉傳(下方o)
+    let rep = readOptReplace(opt)
+    if (!rep.ok) {
+        return rejectWpt('WPT_INVALID_REPLACE', MSG_INVALID_REPLACE)
+    }
+
     //fpSrc
     let fpSrc = `./temp-${w.genID()}-${name}.${formatIn}`
 
@@ -136,6 +143,9 @@ async function rollupCode(codeSrc, opt = {}) {
         globals,
         external,
         bLog,
+    }
+    if (rep.given) {
+        o.replace = rep.values //檢測當下之快照: 展開不含繼承者(非一般物件之opt)且存取器會再讀一次, 以快照覆蓋
     }
 
     //rollupFile
