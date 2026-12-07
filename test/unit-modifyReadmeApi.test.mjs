@@ -804,6 +804,397 @@ describe('modifyReadme: README內API標記區(規則帳本R28)', function() {
 
     })
 
+    describe('工廠函數回傳物件: 呼叫本模組之函數(X())與無JSDoc之工廠函數(X)列回傳物件之成員', function() {
+
+        let begOf = (files) => `<!-- wpt:api:start files=${files} -->`
+        //ind: 各行縮排n格
+        let ind = (s, n = 4) => s.split('\n').map((v) => (v === '' ? v : ' '.repeat(n) + v)).join('\n')
+        //obj: 帶一個有JSDoc之方法go之物件常值; 每次呼叫之方法定義處各自獨立
+        let obj = (desc) => `{\n${ind(doc(desc))}\n    go() {},\n}`
+        //make: 回傳obj(desc)之函數宣告make
+        let make = (desc, params = '') => `function make(${params}) {\n    return ${obj(desc)}\n}`
+
+        it('X()(各成員為函數內宣告): 名稱「物件名.鍵」, 取函數內縮排之JSDoc(函數宣告與箭頭函數), 直接return物件與let r = {…}; return r皆可', function() {
+            let beg = begOf('WZip.mjs')
+            let src = {
+                'WZip.mjs': 'import mZip from \'./mZip.mjs\'\nimport m7z from \'./m7z.mjs\'\n\nexport default {\n    mZip,\n    m7z,\n}\n',
+                'mZip.mjs': [
+                    '/**',
+                    ' * Zip處理',
+                    ' *',
+                    ' * @returns {Object} 回傳壓縮物件',
+                    ' */',
+                    'function mZip() {',
+                    '    let activeTemps = new Set()',
+                    '',
+                    ind(doc('壓縮檔案', ['{String} fpSrc 來源', '{Object} [opt={}] 設定'])),
+                    '    async function zipFile(fpSrc, opt = {}) {',
+                    '        return activeTemps',
+                    '    }',
+                    '',
+                    ind(doc('壓縮資料夾', ['{String} fpSrc 來源'])),
+                    '    let zipFolder = async (fpSrc) => fpSrc',
+                    '',
+                    '    let helper = (x) => { return x }', //內層函數之return不算本函數之return
+                    '',
+                    '    function inner() {}',
+                    '',
+                    '    return {',
+                    '        zipFile,',
+                    '        zipFolder,',
+                    '        inner,',
+                    '    }',
+                    '}',
+                    '',
+                    'export default mZip()',
+                    '',
+                ].join('\n'),
+                'm7z.mjs': [
+                    'let m7z = function() {',
+                    ind(doc('設定執行檔', ['{String} [prog] 路徑'])),
+                    '    function setProg(prog) {}',
+                    '',
+                    '    let r = { setProg }',
+                    '    return r',
+                    '}',
+                    '',
+                    'export default m7z()',
+                    '',
+                ].join('\n'),
+            }
+            let { r, out } = run(readmeOf([], beg), src)
+            assert.strict.deepStrictEqual(out, tableOf([
+                '| WZip.mZip.zipFile | fpSrc, [opt] | 壓縮檔案 |',
+                '| WZip.mZip.zipFolder | fpSrc | 壓縮資料夾 |',
+                '| WZip.m7z.setProg | [prog] | 設定執行檔 |',
+            ], beg))
+            assert.strict.deepStrictEqual(r.api, { files: ['WZip.mjs'], count: 3 })
+            assert.strict.deepStrictEqual(r.warnings, [])
+        })
+
+        it('X()之各種匯出寫法: 預設匯出之物件以檔名、具名匯出以匯出名; 呼叫處帶函數標籤者照舊列一項、@private不列, 函數本身之@private不影響成員', function() {
+            let src = {
+                'a.mjs': `${make('直接匯出呼叫')}\nexport default make()\n`,
+                'b.mjs': `${make('經變數匯出')}\nlet inst = make()\nexport default inst\n`,
+                'c.mjs': `${make('具名匯出')}\nexport const api = make()\n`,
+                'd.mjs': `${make('經別名呼叫')}\nlet mk = make\nexport default mk()\n`,
+                'e.mjs': `${make('帶引數呼叫', 'opt')}\nexport default make({ n: 1 })\n`,
+                'f.mjs': `${make('呼叫處只有說明')}\n${doc('呼叫結果之說明')}\nexport default make()\n`,
+                'g.mjs': `${make('呼叫處帶函數標籤')}\n${doc('帶函數標籤之呼叫結果', ['x 值'])}\nexport default make()\n`,
+                'h.mjs': `${make('呼叫處私有')}\n/**\n * @private\n */\nexport default make()\n`,
+                'i.mjs': `/**\n * 內部工廠\n * @private\n */\n${make('函數本身私有')}\nexport default make()\n`,
+                'j.mjs': `${make('綁定帶函數標籤')}\n${doc('帶函數標籤之綁定', ['y 值'])}\nlet inst = make()\nexport default inst\n`,
+                'k.mjs': `${make('匯出語句帶函數標籤')}\nlet other = make()\n${doc('帶函數標籤之匯出', ['z 值'])}\nexport default other\n`,
+                'l.mjs': `${make('經匯出清單')}\nlet one = make()\nexport { one as default }\n`,
+                'm.mjs': `${make('匯出清單帶函數標籤')}\nlet two = make()\n${doc('帶函數標籤之匯出清單', ['w 值'])}\nexport { two as default }\n`,
+            }
+            let { r, out } = run(readmeOf(), src)
+            assert.strict.deepStrictEqual(out, tableOf([
+                '| a.go |  | 直接匯出呼叫 |',
+                '| b.go |  | 經變數匯出 |',
+                '| api.go |  | 具名匯出 |',
+                '| d.go |  | 經別名呼叫 |',
+                '| e.go |  | 帶引數呼叫 |',
+                '| f.go |  | 呼叫處只有說明 |',
+                '| g | x | 帶函數標籤之呼叫結果 |',
+                '| i.go |  | 函數本身私有 |',
+                '| inst | y | 帶函數標籤之綁定 |',
+                '| other | z | 帶函數標籤之匯出 |',
+                '| l.go |  | 經匯出清單 |',
+                '| two | w | 帶函數標籤之匯出清單 |',
+            ]))
+            assert.strict.deepStrictEqual(r.warnings, [])
+        })
+
+        it('無JSDoc之工廠函數: 名稱「工廠名().鍵」, 成員為匯入者照追讀; 箭頭式主體、具名匯出、匿名預設匯出、物件之成員亦同', function() {
+            let src = {
+                'WDw.mjs': [
+                    'import downloadData from \'./_downloadData.mjs\'',
+                    'import saveFunding, { readFunding } from \'./_saveFunding.mjs\'',
+                    '',
+                    'let WDw = () => {',
+                    '    let r = {',
+                    '        downloadData,',
+                    '        saveFunding,',
+                    '        readFunding,',
+                    '    }',
+                    '    return r',
+                    '}',
+                    '',
+                    'export default WDw',
+                    '',
+                ].join('\n'),
+                '_downloadData.mjs': `${doc('下載', ['{String} url 網址'])}\nexport default function downloadData(url) {}\n`,
+                '_saveFunding.mjs': `${doc('儲存')}\nexport default function saveFunding() {}\n${doc('讀取')}\nexport function readFunding() {}\n`,
+                'e1.mjs': `export default () => (${obj('箭頭式主體')})\n`,
+                'e2.mjs': `export function createX() {\n    return ${obj('具名匯出之工廠')}\n}\n`,
+                'e3.mjs': `export default function () {\n    return ${obj('匿名預設匯出')}\n}\n`,
+                'e4.mjs': `let fe = function named() {\n    return ${obj('函數運算式')}\n}\nexport default fe\n`,
+                'e5.mjs': `let arrow = () => (${obj('經匯出清單')})\nexport { arrow as default }\n`,
+                'e6.mjs': `function build() {\n    return ${obj('物件之成員為工廠')}\n}\nexport default { build }\n`,
+            }
+            let { r, out } = run(readmeOf(), src)
+            assert.strict.deepStrictEqual(out, tableOf([
+                '| WDw().downloadData | url | 下載 |',
+                '| WDw().saveFunding |  | 儲存 |',
+                '| WDw().readFunding |  | 讀取 |',
+                '| e1().go |  | 箭頭式主體 |',
+                '| createX().go |  | 具名匯出之工廠 |',
+                '| e3().go |  | 匿名預設匯出 |',
+                '| fe().go |  | 函數運算式 |',
+                '| arrow().go |  | 經匯出清單 |',
+                '| e6.build().go |  | 物件之成員為工廠 |',
+            ]))
+            assert.strict.deepStrictEqual(r.warnings, [])
+        })
+
+        it('有JSDoc之工廠函數照舊只列一項(JSDoc在宣告上或匯出語句上), @private不列; 無JSDoc之對照照展開', function() {
+            let src = {
+                'c1.mjs': `export default () => (${obj('對照')})\n`,
+                'w1.mjs': `${doc('宣告上之說明', ['x 值'])}\nlet W = (x) => (${obj('不展開一')})\nexport default W\n`,
+                'w2.mjs': `let V = () => (${obj('不展開二')})\n${doc('匯出語句上之說明')}\nexport default V\n`,
+                'w3.mjs': `/**\n * @private\n */\nlet H = () => (${obj('不展開三')})\nexport default H\n`,
+            }
+            let { out } = run(readmeOf(), src)
+            assert.strict.deepStrictEqual(out, tableOf([
+                '| c1().go |  | 對照 |',
+                '| W | x | 宣告上之說明 |',
+                '| V |  | 匯出語句上之說明 |',
+            ]))
+        })
+
+        it('回傳之變數: const、var、同一宣告之第二個、其後之屬性指派與提升之內層函數皆不妨; 只列物件常值之成員', function() {
+            let src = {
+                'k1.mjs': `export default () => {\n    const r = ${obj('const')}\n    return r\n}\n`,
+                'k2.mjs': `export default () => {\n    var r = ${obj('var')}\n    return r\n}\n`,
+                'k3.mjs': `export default () => {\n    let n = 0, r = ${obj('第二個宣告')}\n    return r\n}\n`,
+                'k4.mjs': `${doc('事後加掛')}\nfunction extra() {}\nlet K = () => {\n    let r = ${obj('只列常值成員')}\n    r.extra = extra\n    return r\n}\nexport default K\n`,
+                'k5.mjs': `export default () => {\n    let r = ${obj('提升之內層函數')}\n    return r\n    function later() { return 1 }\n}\n`,
+            }
+            let { out } = run(readmeOf([], begOf('k1.mjs,k2.mjs,k3.mjs,k4.mjs,k5.mjs')), src)
+            assert.strict.deepStrictEqual(out, tableOf([
+                '| k1().go |  | const |',
+                '| k2().go |  | var |',
+                '| k3().go |  | 第二個宣告 |',
+                '| K().go |  | 只列常值成員 |',
+                '| k5().go |  | 提升之內層函數 |',
+            ], begOf('k1.mjs,k2.mjs,k3.mjs,k4.mjs,k5.mjs')))
+        })
+
+        it('不展開: 多個return、return不在本體頂層、回傳呼叫結果或運算、重新指派、非本函數之物件、async與generator、匯入或非名稱之callee、new與await、別名互指', function() {
+            let go = (title) => obj(title)
+            let ret = (body) => `export default () => {\n${ind(body)}\n}\n`
+            let src = {
+                'ok.mjs': `export default () => (${go('對照')})\n`,
+                'n01.mjs': ret(`if (Date.now()) {\n    return ${go('多個return')}\n}\nreturn ${go('多個return之二')}`),
+                'n02.mjs': ret(`if (Date.now()) {\n    return ${go('return不在頂層')}\n}`),
+                'n03.mjs': `let mk = () => (${go('回傳呼叫結果')})\nexport default () => mk()\n`,
+                'n04.mjs': `let mk = () => (${go('回傳呼叫結果之區塊寫法')})\nexport default () => {\n    return mk()\n}\n`,
+                'n05.mjs': ret(`return Date.now() ? ${go('回傳運算')} : null`),
+                'n06.mjs': ret(`let r = ${go('重新指派')}\nr = null\nreturn r`),
+                'n07.mjs': ret(`let r = ${go('解構重新指派')}\nif (Date.now()) {\n    [r] = []\n}\nreturn r`),
+                'n08.mjs': ret(`let r = ${go('物件解構重新指派')}\n;({ a: r = 1 } = {})\nreturn r`),
+                'n09.mjs': `let o = ${go('模組層之物件')}\nexport default () => o\n`,
+                'n10.mjs': `let o = ${go('模組層之物件二')}\nexport default () => {\n    return o\n}\n`,
+                'n11.mjs': ret(`let r\nreturn r`),
+                'n12.mjs': ret(`let r = ${go('沒有return')}`),
+                'n13.mjs': ret(`return`),
+                'n14.mjs': `export default async () => (${go('async')})\n`,
+                'n15.mjs': `export default function* () {\n    return ${go('generator')}\n}\n`,
+                'n16.mjs': `import mk from './_mk.mjs'\nexport default mk()\n`,
+                'n17.mjs': `let h = { mk: () => (${go('成員callee')}) }\nexport default h.mk()\n`,
+                'n18.mjs': `export default (() => (${go('立即呼叫')}))()\n`,
+                'n19.mjs': `function Mk() {\n    return ${go('new')}\n}\nexport default new Mk()\n`,
+                'n20.mjs': `function mk() {\n    return ${go('await')}\n}\nexport default await mk()\n`,
+                'n21.mjs': `async function mk() {\n    return ${go('呼叫async函數')}\n}\nexport default mk()\n`,
+                'n22.mjs': 'let a = b\nlet b = a\nexport default a()\n',
+                'n23.mjs': 'let mk\nexport default mk()\n',
+                '_mk.mjs': `export default function mk() {\n    return ${go('匯入之工廠')}\n}\n`,
+            }
+            let { r, out } = run(readmeOf(), src)
+            assert.strict.deepStrictEqual(out, tableOf(['| ok().go |  | 對照 |']))
+            assert.strict.deepStrictEqual(r.api.count, 1)
+            assert.strict.deepStrictEqual(r.warnings, [])
+        })
+
+        it('函數內之範圍: 參數、解構與var遮蔽同名之外層綁定, 區塊內之let不遮蔽, 本體內宣告者優先', function() {
+            let top = (n) => `${doc(`模組層${n}`)}\nfunction ${n}() {}`
+            let src = {
+                'x.mjs': [
+                    'import imp from \'./_imp.mjs\'',
+                    ...['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'key', 'keep', 'block', 'own'].map(top),
+                    'function make(p1, { p2, key: p3, ...p4 } = {}, imp = keep, ...p5) {',
+                    '    let [, p6] = []',
+                    '    const { q: p7 } = {}',
+                    '    if (p1) {',
+                    '        var p8 = 1',
+                    '    }',
+                    '    for (;;) {',
+                    '        let block = 2',
+                    '        break',
+                    '    }',
+                    ind(doc('函數內own')),
+                    '    function own() {}',
+                    '    return { p1, p2, p3, p4, p5, p6, p7, p8, imp, key, keep, block, own }',
+                    '}',
+                    'export default make()',
+                    'export { imp as again }', //函數內之遮蔽不影響模組層之匯入
+                    '',
+                ].join('\n'),
+                '_imp.mjs': `${doc('匯入')}\nexport default function imp() {}\n`,
+            }
+            let { out } = run(readmeOf(), src)
+            assert.strict.deepStrictEqual(out, tableOf([
+                '| x.key |  | 模組層key |',
+                '| x.keep |  | 模組層keep |',
+                '| x.block |  | 模組層block |',
+                '| x.own |  | 函數內own |',
+                '| again |  | 匯入 |',
+            ]))
+        })
+
+        it('內層工廠之範圍依其宣告處, 不依呼叫處; 函數內宣告之工廠取得外層函數內之綁定', function() {
+            let src = {
+                'y.mjs': [
+                    doc('模組層dep'),
+                    'function dep() {}',
+                    'function leaf() {',
+                    '    return { dep }',
+                    '}',
+                    'function make() {',
+                    '    let dep = 1',
+                    '    return { sub: leaf() }',
+                    '}',
+                    'export default make()',
+                    '',
+                ].join('\n'),
+                'z.mjs': [
+                    'function make() {',
+                    ind(doc('外層函數內之h')),
+                    '    let h = () => 1',
+                    '    function makeSub() {',
+                    '        return { h }',
+                    '    }',
+                    '    return { sub: makeSub() }',
+                    '}',
+                    'export default make()',
+                    '',
+                ].join('\n'),
+            }
+            let { out } = run(readmeOf(), src)
+            assert.strict.deepStrictEqual(out, tableOf(['| y.sub.dep |  | 模組層dep |', '| z.sub.h |  | 外層函數內之h |']))
+        })
+
+        it('函數內之變數與模組層同名者是兩個綁定: 經模組層別名繞回同名者照樣追到', function() {
+            let src = {
+                'a.mjs': [
+                    doc('模組層g'),
+                    'function g() {}',
+                    'let f = g',
+                    'function make() {',
+                    '    let g = f',
+                    '    return { g }',
+                    '}',
+                    'export default make()',
+                    '',
+                ].join('\n'),
+            }
+            let { out } = run(readmeOf(), src)
+            assert.strict.deepStrictEqual(out, tableOf(['| a.g |  | 模組層g |']))
+        })
+
+        it('巢狀依使用端寫得出之路徑; 物件常值之成員不再展開; 自身與互相遞迴不再展開; 同一定義只列最先出現者', function() {
+            let src = {
+                'r.mjs': [
+                    'function makeSub() {',
+                    `    return ${obj('子成員')}`,
+                    '}',
+                    'function create() {',
+                    '    return {',
+                    ind(doc('工廠成員之成員'), 8),
+                    '        g() {},',
+                    '        again: create,',
+                    '    }',
+                    '}',
+                    'function make() {',
+                    '    return {',
+                    ind(doc('直接成員'), 8),
+                    '        one() {},',
+                    '        sub: makeSub(),',
+                    '        twice: makeSub(),',
+                    '        me: make(),',
+                    '        nest: {',
+                    ind(doc('巢狀物件不展開'), 12),
+                    '            deep() {},',
+                    '        },',
+                    '        create,',
+                    '    }',
+                    '}',
+                    'export default make()',
+                    '',
+                ].join('\n'),
+                's.mjs': [
+                    'function a() {',
+                    '    return { b }',
+                    '}',
+                    'function b() {',
+                    '    return {',
+                    '        a,',
+                    ind(doc('互相遞迴之末端'), 8),
+                    '        c() {},',
+                    '    }',
+                    '}',
+                    'export default a',
+                    '',
+                ].join('\n'),
+            }
+            let { out } = run(readmeOf(), src)
+            assert.strict.deepStrictEqual(out, tableOf([
+                '| r.one |  | 直接成員 |',
+                '| r.sub.go |  | 子成員 |',
+                '| r.create().g |  | 工廠成員之成員 |',
+                '| a().b().c |  | 互相遞迴之末端 |',
+            ]))
+        })
+
+        it('不同檔之同位置宣告與工廠各自辨識; 同一綁定經另一成員再指時照該成員之JSDoc; 成員經匯出清單轉出之物件常值不再展開', function() {
+            let src = {
+                //a與_b之工廠起點相同(第15字)
+                'a.mjs': 'export default () => ({ sub })\nimport sub from \'./_b.mjs\'\n',
+                '_b.mjs': `export default () => (${obj('另一檔同位置之工廠')})\n`,
+                //c與_d之宣告起點相同(第4字)
+                'c.mjs': 'let x = y\nimport y from \'./_d.mjs\'\nexport default { x }\n',
+                '_d.mjs': `let z = fn\n${doc('另一檔同位置之宣告')}\nfunction fn() {}\nexport default z\n`,
+                'e.mjs': `let f = wrap(1)\nexport default {\n    a: f,\n${ind(doc('第二個成員之JSDoc', ['{Number} n 數']))}\n    b: f,\n}\n`,
+                'g.mjs': 'import h from \'./_h.mjs\'\nexport default { h }\n',
+                '_h.mjs': `${doc('物件內之函數')}\nfunction go() {}\nlet o = { go }\nexport { o as default }\n`,
+            }
+            let { out } = run(readmeOf(), src)
+            assert.strict.deepStrictEqual(out, tableOf([
+                '| a().sub().go |  | 另一檔同位置之工廠 |',
+                '| c.x |  | 另一檔同位置之宣告 |',
+                '| e.b | n | 第二個成員之JSDoc |',
+            ]))
+        })
+
+        it('export * from之工廠由本模組同名匯出遮蔽, 未同名者照列; 被遮蔽過之工廠於別處轉出時照列', function() {
+            let src = {
+                'a.mjs': `export * from './_f.mjs'\n${doc('本檔之make')}\nexport function make() {}\n`,
+                'b.mjs': 'export { make as other } from \'./_f.mjs\'\n',
+                'c.mjs': 'export * from \'./_g.mjs\'\n',
+                '_f.mjs': `export function make() {\n    return ${obj('被遮蔽者之成員')}\n}\n`,
+                '_g.mjs': `export function build() {\n    return ${obj('星號轉出之工廠')}\n}\n`,
+            }
+            let { out } = run(readmeOf(), src)
+            assert.strict.deepStrictEqual(out, tableOf([
+                '| make |  | 本檔之make |',
+                '| other().go |  | 被遮蔽者之成員 |',
+                '| build().go |  | 星號轉出之工廠 |',
+            ]))
+        })
+
+    })
+
     describe('有標記但無可用JSDoc: 寫「無公開 API 說明」並警告', function() {
 
         let cases = [

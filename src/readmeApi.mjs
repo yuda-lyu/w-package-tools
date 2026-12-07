@@ -198,6 +198,21 @@ function parseCode(fp, code) {
 }
 
 
+//addDecl, 將一個宣告語句宣告之名稱記入decls; stmt為其JSDoc所附著之語句, home為宣告處之範圍(解析其值內之名稱用)
+function addDecl(decls, stmt, d, home) {
+    if ((d.type === 'FunctionDeclaration' || d.type === 'ClassDeclaration') && d.id) {
+        decls.set(d.id.name, { stmt, node: d, value: d, home })
+    }
+    else if (d.type === 'VariableDeclaration') {
+        d.declarations.forEach((v, i) => {
+            if (v.id.type === 'Identifier') {
+                decls.set(v.id.name, { stmt: i === 0 ? stmt : v, node: v, value: v.init, home })
+            }
+        })
+    }
+}
+
+
 //loadModule, 讀取並解析一個模組, 回傳{ fp, code, ast, comments, hasTemplate, commentsByEnd, decls, imports }; 同一檔只解析一次
 function loadModule(ctx, fp) {
     if (ctx.cache.has(fp)) {
@@ -226,18 +241,8 @@ function loadModule(ctx, fp) {
                 continue
             }
             let d = stmt.type === 'ExportNamedDeclaration' || stmt.type === 'ExportDefaultDeclaration' ? stmt.declaration : stmt
-            if (!d) {
-                continue
-            }
-            if ((d.type === 'FunctionDeclaration' || d.type === 'ClassDeclaration') && d.id) {
-                md.decls.set(d.id.name, { stmt, node: d, value: d })
-            }
-            else if (d.type === 'VariableDeclaration') {
-                d.declarations.forEach((v, i) => {
-                    if (v.id.type === 'Identifier') {
-                        md.decls.set(v.id.name, { stmt: i === 0 ? stmt : v, node: v, value: v.init })
-                    }
-                })
+            if (d) {
+                addDecl(md.decls, stmt, d, md)
             }
         }
     }
@@ -286,9 +291,114 @@ function resolveImport(ctx, md, source, reExt = /\.(mjs|js)$/) {
 }
 
 
+//getPatternNames, 參數、宣告或指派之樣式所指之名稱
+function getPatternNames(p) {
+    if (!p) { //陣列樣式之空位
+        return []
+    }
+    if (p.type === 'Identifier') {
+        return [p.name]
+    }
+    if (p.type === 'AssignmentPattern') {
+        return getPatternNames(p.left)
+    }
+    if (p.type === 'RestElement') {
+        return getPatternNames(p.argument)
+    }
+    if (p.type === 'ArrayPattern') {
+        return p.elements.flatMap(getPatternNames)
+    }
+    if (p.type === 'ObjectPattern') {
+        return p.properties.flatMap((v) => getPatternNames(v.type === 'RestElement' ? v : v.value))
+    }
+    return []
+}
+
+
+//getReturned, 工廠函數回傳之物件: 回傳{ md(函數內之範圍), obj(物件常值) }; 回傳值無法靜態確定為單一物件常值者回傳null
+//  須為本體頂層之唯一return(或箭頭式主體), 值為物件常值, 或本體內以物件常值宣告且未重新指派之變數
+//  async與generator函數呼叫所得不是該物件, 不算
+function getReturned(md, fn) {
+    if (!['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'].includes(fn?.type) || fn.async || fn.generator) {
+        return null
+    }
+    let scope = { ...md, decls: new Map(md.decls), imports: new Map(md.imports) }
+    let hide = (name) => { //函數內宣告之名稱遮蔽外層之同名者
+        scope.decls.delete(name)
+        scope.imports.delete(name)
+    }
+    fn.params.flatMap(getPatternNames).forEach(hide)
+    let result = (v) => (v?.type === 'ObjectExpression' ? { md: scope, obj: v } : null)
+    if (fn.body.type !== 'BlockStatement') { //() => ({ … })
+        return result(fn.body)
+    }
+    //本函數範圍內之節點(不進入內層函數)
+    let nodes = findNodes(fn.body, () => true, [], (v) => v.type.includes('Function'))
+    nodes.filter((v) => v.type === 'VariableDeclaration' && v.kind === 'var')
+        .flatMap((v) => v.declarations.flatMap((d) => getPatternNames(d.id)))
+        .forEach(hide)
+    for (let stmt of fn.body.body) {
+        if (stmt.type === 'VariableDeclaration') {
+            stmt.declarations.flatMap((v) => getPatternNames(v.id)).forEach(hide)
+        }
+        addDecl(scope.decls, stmt, stmt, scope)
+    }
+    let returns = nodes.filter((v) => v.type === 'ReturnStatement')
+    if (returns.length !== 1 || !fn.body.body.includes(returns[0])) {
+        return null
+    }
+    let v = returns[0].argument
+    if (v?.type === 'Identifier') {
+        let name = v.name
+        let d = scope.decls.get(name)
+        let reassigned = nodes.some((x) => x.type === 'AssignmentExpression' && getPatternNames(x.left).includes(name))
+        v = d?.home === scope && !reassigned ? d.value : null
+    }
+    return result(v)
+}
+
+
+//findFunction, 依名稱找本模組宣告之函數(含指向它之變數), 回傳{ md(宣告處之範圍), fn(其值) }; 匯入者與未宣告者回傳null
+function findFunction(md, name, used = new Set()) {
+    let d = md.decls.get(name)
+    if (!d || used.has(d)) { //別名互指
+        return null
+    }
+    used.add(d)
+    return d.value?.type === 'Identifier' ? findFunction(d.home, d.value.name, used) : { md: d.home, fn: d.value }
+}
+
+
+//findCalled, 值為「以名稱呼叫本模組之函數」(X())者回傳該函數(同findFunction), 否則null
+function findCalled(md, value) {
+    return value?.type === 'CallExpression' && value.callee.type === 'Identifier' ? findFunction(md, value.callee.name) : null
+}
+
+
+//hasFunTags, JSDoc是否帶函數標籤
+function hasFunTags(doc) {
+    return Boolean(doc) && doc.tags.some((v) => ['param', 'arg', 'argument', 'returns', 'return', 'function', 'func', 'method'].includes(v))
+}
+
+
+//itemsOfFactory, 工廠函數回傳物件之成員(名稱為「name.鍵」); 回傳值非單一物件常值者與展開中之函數(遞迴)回傳[]
+function itemsOfFactory(ctx, md, fn, name, seen) {
+    let r = getReturned(md, fn)
+    let id = `${md.fp}:${fn?.start}`
+    if (!r || ctx.expanding.has(id)) {
+        return []
+    }
+    ctx.expanding.add(id)
+    let out = itemsOfMembers(ctx, r.md, r.obj, name, seen)
+    ctx.expanding.delete(id)
+    return out
+}
+
+
 //itemsOfValue, 由一個值(函數、物件常值、其他運算式)取得表列項目; doc為其JSDoc(可為null)
-//  函數類(函數、箭頭函數、類別)有JSDoc即列; 物件常值展開其成員(只一層); 常值不列;
-//  其他運算式(如立即呼叫產生之函數)僅當JSDoc帶@param、@returns、@function等函數標籤時列
+//  函數類(函數、箭頭函數、類別)有JSDoc即列一項; 無JSDoc之函數而回傳物件者列其成員(名稱「name().鍵」);
+//  物件常值展開其成員(只一層); 常值不列; 其他運算式(如立即呼叫產生之函數)於JSDoc帶@param、@returns、@function等函數標籤時列一項,
+//  否則呼叫本模組函數(X())而回傳物件者列其成員(名稱「name.鍵」)
 function itemsOfValue(ctx, md, value, node, name, doc, seen, bMember) {
     if (doc && doc.hidden) {
         return []
@@ -296,7 +406,7 @@ function itemsOfValue(ctx, md, value, node, name, doc, seen, bMember) {
     let item = () => [{ name, params: doc.params, desc: doc.desc, key: `${md.fp}:${node.start}` }]
     let type = value ? value.type : ''
     if (['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'ClassDeclaration', 'ClassExpression'].includes(type)) {
-        return doc ? item() : []
+        return doc ? item() : itemsOfFactory(ctx, md, value, `${name}()`, seen)
     }
     if (type === 'ObjectExpression') {
         return bMember ? [] : itemsOfMembers(ctx, md, value, name, seen)
@@ -307,8 +417,11 @@ function itemsOfValue(ctx, md, value, node, name, doc, seen, bMember) {
     if (['Literal', 'TemplateLiteral', 'ArrayExpression'].includes(type)) {
         return []
     }
-    let bFunDoc = doc && doc.tags.some((v) => ['param', 'arg', 'argument', 'returns', 'return', 'function', 'func', 'method'].includes(v))
-    return bFunDoc ? item() : []
+    if (hasFunTags(doc)) {
+        return item()
+    }
+    let f = findCalled(md, value)
+    return f ? itemsOfFactory(ctx, f.md, f.fn, name, seen) : []
 }
 
 
@@ -328,14 +441,14 @@ function itemsOfMembers(ctx, md, obj, name, seen) {
 
 //itemsOfBinding, 由模組內之綁定(宣告或匯入)取得表列項目; docOuter為指向它之匯出或成員上之JSDoc, 綁定本身無JSDoc時才用
 function itemsOfBinding(ctx, md, local, name, docOuter, seen, bMember) {
-    let id = `${md.fp}#${local}#${name}`
+    let d = md.decls.get(local)
+    let id = `${md.fp}#${d ? d.node.start : local}#${name}` //以宣告處辨識: 函數內與模組層之同名者是兩個綁定
     if (seen.has(id)) {
         return []
     }
     seen.add(id)
-    let d = md.decls.get(local)
     if (d) {
-        return itemsOfValue(ctx, md, d.value, d.node, name, getDoc(md, d.stmt) || docOuter, seen, bMember)
+        return itemsOfValue(ctx, d.home, d.value, d.node, name, getDoc(md, d.stmt) || docOuter, seen, bMember)
     }
     let im = md.imports.get(local)
     if (im) {
@@ -353,9 +466,15 @@ function getModuleName(md) {
 }
 
 
-//getLocalName, 以模組內之綁定作預設匯出時之名稱: 物件常值以檔名(成員列為「檔名.鍵」, 即使用端之匯入名; 不用obj之類之內部變數名)
-function getLocalName(md, local) {
-    return md.decls.get(local)?.value?.type === 'ObjectExpression' ? getModuleName(md) : local
+//getLocalName, 以模組內之綁定作預設匯出時之名稱: 物件(物件常值, 或呼叫本模組函數所得者)以檔名(成員列為「檔名.鍵」, 即使用端之匯入名;
+//  不用obj之類之內部變數名); docOuter為匯出語句上之JSDoc(呼叫結果帶函數標籤者列一項, 仍用變數名)
+function getLocalName(md, local, docOuter) {
+    let d = md.decls.get(local)
+    if (!d) {
+        return local
+    }
+    let bObj = d.value?.type === 'ObjectExpression' || (!hasFunTags(getDoc(md, d.stmt) || docOuter) && findCalled(md, d.value) !== null)
+    return bObj ? getModuleName(md) : local
 }
 
 
@@ -363,7 +482,7 @@ function getLocalName(md, local) {
 function getDefaultName(md, stmt) {
     let d = stmt.declaration
     if (d.type === 'Identifier') {
-        return getLocalName(md, d.name)
+        return getLocalName(md, d.name, getDoc(md, stmt))
     }
     return d.id ? d.id.name : getModuleName(md)
 }
@@ -393,7 +512,8 @@ function itemsOfSpecifier(ctx, md, stmt, sp, name, seen, bMember) {
         let nameFrom = local !== 'default' ? local : (stmtDef ? getDefaultName(sub, stmtDef) : getModuleName(sub))
         return itemsOfExport(ctx, sub, local, name || (exported !== 'default' ? exported : nameFrom), seen, bMember)
     }
-    return itemsOfBinding(ctx, md, local, name || (exported !== 'default' ? exported : getLocalName(md, local)), getDoc(md, stmt), seen, bMember)
+    let docOuter = getDoc(md, stmt)
+    return itemsOfBinding(ctx, md, local, name || (exported !== 'default' ? exported : getLocalName(md, local, docOuter)), docOuter, seen, bMember)
 }
 
 
@@ -481,7 +601,8 @@ function itemsOfModule(ctx, md, bDefault, visited) {
             let fp = resolveImport(ctx, md, stmt.source.value)
             let sub = fp ? loadModule(ctx, fp) : null
             if (sub) {
-                out.push(...itemsOfModule(ctx, sub, false, visited).filter((v) => !own.has(v.name.split('.')[0])))
+                //名稱之首段為匯出名(工廠函數之成員為「匯出名().鍵」)
+                out.push(...itemsOfModule(ctx, sub, false, visited).filter((v) => !own.has(v.name.split('.')[0].replace(/\(\)$/, ''))))
             }
         }
     }
@@ -524,8 +645,8 @@ function getOptions(md) {
 }
 
 
-//findNodes, 語法樹內符合test之節點(依原始碼順序); parent為vue-eslint-parser之回指, 不走
-function findNodes(node, test, out = []) {
+//findNodes, 語法樹內符合test之節點(依原始碼順序); parent為vue-eslint-parser之回指, 不走; skip為true之子節點整棵不走
+function findNodes(node, test, out = [], skip = () => false) {
     if (test(node)) {
         out.push(node)
     }
@@ -534,8 +655,8 @@ function findNodes(node, test, out = []) {
             continue
         }
         for (let x of Array.isArray(v) ? v : [v]) {
-            if (x && typeof x.type === 'string') {
-                findNodes(x, test, out)
+            if (x && typeof x.type === 'string' && !skip(x)) {
+                findNodes(x, test, out, skip)
             }
         }
     }
@@ -659,7 +780,7 @@ function listEntries(fdSrc) {
 //collectApi, 由公開入口收集表列項目; 回傳{ files(實際讀到之入口), items, warnings }
 //  files=之項目相對src, 解析後須在套件根(src之上一層)內才讀
 function collectApi(fdSrc, files) {
-    let ctx = { fdSrc: path.resolve(fdSrc), cache: new Map(), warnings: [] }
+    let ctx = { fdSrc: path.resolve(fdSrc), cache: new Map(), warnings: [], expanding: new Set() }
     ctx.fdRoot = path.dirname(ctx.fdSrc)
     let names = files === null ? listEntries(ctx.fdSrc) : files
     let read = []

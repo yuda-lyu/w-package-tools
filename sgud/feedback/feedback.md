@@ -25,3 +25,4 @@
 | 2026-12-07 | 自有套件 | w-component-vue | `WGroupBaggageItem.vue` 沒有任何 JSDoc(API 表寫「無公開 API 說明」);`WDialog.vue` 元件 JSDoc 第一行是補充事項而非元件簡介(表之說明欄照列);多個元件(如 `WBadge`)元件 JSDoc 無說明行,說明欄空白。提案:各元件 JSDoc 第一行寫一句用途 | w-component-vue `src/components/`;任務 wp981b 唯讀複本試跑 |
 | 2026-12-07 | 主控工具 | mutcheck | 接續輪(前一輪成果未提交、新檔仍未追蹤)時,`--base` 只收 commit,未追蹤檔整檔視為改動行,本輪新行抽樣稀;只能手列 `--at` 行段。提案:`--base` 亦收「前版鏡像夾」,以目錄差異取改動行 | 任務 wp981b:`readmeApi.mjs` 整檔候選 1383,本輪行 488 |
 | 2026-12-07 | 自有套件 | w-web-sso、w-web-perm | `files=` 所列之公開入口有數檔完全沒有 JSDoc(w-web-sso 之 `getUserByToken`、`getUserByUserId`、`getUsersByToken`;w-web-perm 之 `getPerm`、`perm`),讀得到但 API 表沒有其列。提案:各公開函數補 JSDoc(第一行一句用途與 `@param`) | 各套件 `src/` 內同名檔;任務 wp981c 唯讀複本試跑,表列數分別為 1、2 |
+| 2026-12-07 | 自有套件 | w-dwdata-binance | 主入口之檔名與工廠名拼作 `WDwdataBinace`(Binance 少一個 n),API 表之名稱欄亦照寫為 `WDwdataBinace().x`。提案:由主控裁定是否更名(以套件名預設匯入者不受影響;以 `src/WDwdataBinace.mjs` 路徑匯入者須改) | 該套件 `src/WDwdataBinace.mjs` 與其 README 之匯入範例;任務 wp981d 全庫對照 |

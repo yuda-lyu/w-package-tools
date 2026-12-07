@@ -19,6 +19,8 @@ import { applyReadmeApi } from './readmeApi.mjs'
  *    起始標記行帶files=a.mjs,components/b.vue（相對src）者只讀所列檔；所列路徑可離開src，惟解析後須在套件根（package.json所在夾）內，如files=../server/a.mjs。
  *    .mjs、.js入口：列出其匯出中有JSDoc之函數（預設匯出以其函數名、具名匯出逐一；匿名預設匯出以檔名；預設匯出為物件者列其函數成員為「物件名.鍵」；經import、export from轉出之相對路徑檔一併追讀（src內之檔只追src內，src外之檔追套件根內），其中匯入之.vue不追），
  *    依檔案與匯出出現之順序，同一函數只列最先出現者；參數為@param之名稱（含opt.xxx），可選者加中括號；說明為JSDoc第一行。
+ *    工廠函數列其回傳物件之成員（成員之JSDoc取自其宣告處）：呼叫本模組之函數所得者（如export default make()）列為「物件名.鍵」，該呼叫之JSDoc帶函數標籤者仍只列一項；無JSDoc之函數（如export default () => ({ … })）列為「函數名().鍵」，有JSDoc者仍只列一項。
+ *    上二者限函數本體頂層僅一個return且回傳物件常值（或本體內以物件常值宣告且未重新指派之變數），async與generator函數、匯入之函數之呼叫不展開。
  *    .vue入口：每個元件一列，名稱為檔名（不含副檔名）；參數為@vue-prop之名稱（依出現順序；@vue-prop寫為可選，或元件props未宣告為必填者加中括號，僅required: true且無default者為必填）；
  *    說明為元件JSDoc（export default前之區塊；無者取選項物件之外第一個帶@vue-prop或@vue-event之區塊）第一行，其後附'事件:a、b'（@vue-event之名稱，無則不附）；三者皆無之元件該列說明寫'無公開 API 說明'並警告。
  *    無template區塊且其install以*.component(名稱, X)註冊匯入元件之外掛檔，改列所註冊之各.vue元件（依註冊順序）。
