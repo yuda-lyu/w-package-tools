@@ -8,8 +8,44 @@ A tool for build packages.
 [![npmdownload](https://img.shields.io/npm/dm/w-package-tools.svg)](https://npmjs.org/package/w-package-tools) 
 [![jsdelivr download](https://img.shields.io/jsdelivr/npm/hm/w-package-tools.svg)](https://www.jsdelivr.com/package/npm/w-package-tools)
 
-## Documentation
-To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-package-tools/global.html#addVersion).
+## 定位
+
+自有套件之打包、文件產生與版號等建置輔助工具
+
+## 何時用 / 不適用
+
+- 適用:以 rollup 把函數庫打包為 `dist/`(`rollupFile`、`rollupFiles`)或轉譯程式碼字串(`rollupCode`),把函數打成 worker(`rollupWorker`、`rollupParfor`),`.vue` 打包為可瀏覽之 html 與 js(`rollupVueToHtml`)
+- 適用:以 `modifyReadme` 依 JSDoc 自動產生 README 之 API 一覽(`.vue` 元件取 `@vue-prop`、`@vue-event`),並把自有套件之 CDN 網址改指 gh-pages、更新版號
+- 適用:發布腳本之例行步驟:升版號(`addVersion`)、清空資料夾(`cleanFolder`)、把 `dist/` 與範例頁複製到 `docs/`(`genDocsDist`、`genDocsExams`)
+- 不適用:e2e 測試與標準圖比對之工具,請用 w-package-tools-e2e
+- 不適用:網頁應用之開發伺服器與熱更新
+- 不適用:把套件發布到 npm 倉庫(發布方面只提供版號、檔案處理與 gh-pages 部署)
+
+## API 一覽
+<!-- wpt:api:start -->
+
+| 名稱 | 參數 | 說明 |
+| --- | --- | --- |
+| addVersion | fnPks | 自動添加package.json內版本補丁號 |
+| cleanFolder | fd | 清空資料夾(不存在則建立)，給各專案之建置腳本使用 |
+| extractHtml | [opt], [opt.htmlLang], [opt.title], [opt.head], [opt.appTag], [opt.appClass], [opt.appStyle], [opt.appTmp], [opt.installVue], [opt.newVue], [opt.data], [opt.mounted], [opt.computed], [opt.methods], [opt.action], [opt.procHtml], [opt.fpHtml], [opt.fpAction] | 產生瀏覽範例用的html檔 |
+| genDocsDist | [opt], [opt.fdDist], [opt.fdTar], [opt.bLog], [opt.debug] | 複製發布檔（dist）至docs，給各專案之建置腳本使用（取代各專案自寫之複製dist） |
+| genDocsExams | [opt], [opt.fdSrc], [opt.fdTar], [opt.files], [opt.fdDist], [opt.fdTarDist], [opt.fnPks], [opt.keepCdn], [opt.extsText], [opt.bInplace], [opt.bLog], [opt.debug] | 產製範例頁至docs，給各專案之建置腳本使用（取代各專案自寫之toolg/gDocsExams.mjs與gDocExams.mjs） |
+| getPks | [fn] | 取得package.json資料物件 |
+| getReadme | [fn] | 讀取readme資料物件 |
+| modifyReadme | [fnRM], [fnPks] | 更新readme內cdn連結、版號與API標記區 |
+| parfor | fpWorker, jobs, [opt], [opt.takeLimit], [opt.initData], [opt.cb], [opt.returnResult] | 輕量持久 worker pool 平行執行器,用原生 worker_threads 把 CPU 密集計算分散到多核心,免任何編譯步驟 |
+| rollupBabel | [babelOptions] | 以babel轉譯模組之rollup外掛 |
+| rollupCode | codeSrc, opt, opt.name, [opt.formatIn], [opt.formatOut], [opt.targets], [opt.runin], [opt.bNodePolyfill], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.replace], [opt.bLog] | 使用rollup轉譯程式碼 |
+| rollupFile | opt, opt.fn, [opt.fdSrc], [opt.fdTar], [opt.nameDistType], [opt.hookNameDist], [opt.format], [opt.targets], [opt.ext], [opt.bSourcemap], [opt.bBanner], [opt.runin], [opt.bResolveExtPath], [opt.bNodePolyfill], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.replace], [opt.bLog] | 使用rollup轉譯檔案 |
+| rollupFiles | opt, opt.fns, [opt.fdSrc], [opt.fdTar], [opt.nameDistType], [opt.hookNameDist], [opt.format], [opt.targets], [opt.ext], [opt.bSourcemap], [opt.bBanner], [opt.runin], [opt.bNodePolyfill], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.replace], [opt.bLog] | 使用rollup轉譯檔案 |
+| rollupParfor | opt, opt.name, [opt.type], opt.funNames, [opt.evNames], opt.fpSrc, opt.fpTar, [opt.nameDistType], [opt.hookNameDist], [opt.formatOut], [opt.targets], [opt.runin], [opt.bNodePolyfill], [opt.execFunctionByInstance], [opt.execObjectFunsByInstance], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.bLog] | 使用rollup轉譯外部指定的核心分析程式碼檔案，並封裝至前端web worker與後端worker內 |
+| rollupVueToHtml | [src], [tar], [opt], [opt.htmlLang], [opt.title], [opt.head], [opt.newVue], [opt.globals], [opt.external] | 使用rollup轉譯Vue檔案並產生瀏覽用的html檔 |
+| rollupWorker | opt, opt.name, [opt.type], opt.funNames, [opt.evNames], opt.fpSrc, opt.fpTar, [opt.nameDistType], [opt.hookNameDist], [opt.formatOut], [opt.targets], [opt.runin], [opt.bNodePolyfill], [opt.execFunctionByInstance], [opt.execObjectFunsByInstance], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.bLog] | 使用rollup轉譯檔案，並封裝至前端web worker與後端worker內 |
+| rollupWorkerCore | opt, opt.name, [opt.type], [opt.execFunctionByInstance], [opt.execObjectFunsByInstance], [opt.funNames], [opt.evNames], opt.fpSrc, [opt.bReturnCode], opt.fpTar, [opt.nameDistType], [opt.hookNameDist], [opt.formatOut], [opt.targets], [opt.runin], [opt.bNodePolyfill], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.bLog] | 使用rollup轉譯檔案，並封裝至前端web worker內或後端nodejs worker內 |
+| setPks | pks, [fn] | 儲存資料至package.json |
+
+<!-- wpt:api:end -->
 
 ## Installation
 
@@ -24,6 +60,38 @@ rollupCode({...})
 import rollupWorker from 'w-package-tools/src/rollupWorker.mjs'
 rollupWorker({...})
 
+```
+
+## 用法
+
+
+以 `modifyReadme` 依 JSDoc 填入 README 之 API 表(示範專案由範例自行建立):
+
+```js
+import fs from 'fs'
+import modifyReadme from 'w-package-tools/src/modifyReadme.mjs'
+
+//示範專案: package.json、README.md(含兩行API標記)與src
+fs.mkdirSync('./demo/src', { recursive: true })
+fs.writeFileSync('./demo/package.json', JSON.stringify({ name: 'w-demo', version: '1.0.0' }))
+fs.writeFileSync('./demo/README.md', '# w-demo\n\n<!-- wpt:api:start -->\n<!-- wpt:api:end -->\n')
+fs.writeFileSync('./demo/src/add.mjs', [
+    '/**',
+    ' * 兩數相加',
+    ' *',
+    ' * @param {Number} a 第1個數',
+    ' * @param {Number} [b=0] 第2個數',
+    ' */',
+    'function add(a, b = 0) {',
+    '    return a + b',
+    '}',
+    'export default add',
+].join('\n'))
+
+//標記區換成依src之JSDoc產生之表
+let r = modifyReadme('./demo/README.md', './demo/package.json')
+console.log(r.api)
+console.log(fs.readFileSync('./demo/README.md', 'utf8'))
 ```
 
 ## Replacing expressions at build time (`opt.replace`)
@@ -134,3 +202,12 @@ import modifyReadme from 'w-package-tools/src/modifyReadme.mjs'
 modifyReadme()
 
 ```
+It also fills an optional API table. Put two HTML comment lines in the README, each on its own line, whose content is `wpt:api:start` and `wpt:api:end`; everything between them is replaced by a table `| 名稱 | 參數 | 說明 |` generated from the JSDoc of the exported functions and Vue components. A README without these lines is not affected.
+- Files read: the `.mjs` and `.vue` files directly in `src/` whose names do not start with `_`, except demo pages (`.vue` files named `App` followed by anything but a lowercase letter, such as `App.vue` or `AppZoneWName.vue`). To read only some files, write them in the start line as `wpt:api:start files=WName.mjs,components/WName.vue` (relative to `src/`, comma separated). A path may leave `src/` as long as it stays inside the package (the folder of package.json), such as `files=../server/WName.mjs`; paths outside the package are skipped with a warning. A file outside `src/` also follows relative imports to other folders of the package, while files in `src/` follow imports within `src/` only. Only `.mjs`, `.js` and `.vue` files are parsed.
+- Listed from `.mjs` and `.js`: exported functions and classes that have a JSDoc block (default export under its function name, named exports one by one, members of a default-exported object as `FileName.key`). Columns: name, `@param` names (optional ones in brackets), first line of the description. `.vue` files imported by these modules are not followed.
+- Listed from `.vue`: one row per component. Name: file name without extension. Parameters: `@vue-prop` names in the order they appear, in brackets when written as optional or when the `props` option does not make them required (only `required: true` without `default` is required). Description: first line of the JSDoc block before `export default` (if there is none, of the first block outside the options object that carries `@vue-prop` or `@vue-event`), followed by `事件:a、b` for the `@vue-event` names. A component with none of these gets `無公開 API 說明` in its row and a warning. A plugin file (no template, and `install` registers imported components with `*.component(name, X)`) is listed as the registered `.vue` components.
+- `@private` and `@ignore` are skipped. Source files are only parsed, never executed or compiled. Warnings are returned in `warnings`; unpaired or repeated marker lines, or a start line with anything other than a `files=` list, leave the block unchanged.
+- Return value: `{ changed, rewrites, warnings, api: { files, count } }`.
+
+## Documentation
+To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-package-tools/global.html#addVersion).

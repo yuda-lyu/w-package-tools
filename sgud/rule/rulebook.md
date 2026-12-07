@@ -13,7 +13,7 @@
 | R7/R11/R13 真瀏覽器 | `npx mocha --no-parallel test/e2e-workerBrowser.test.mjs --timeout 180000` | 15 passing(Chromium,不開埠) |
 | R8 免編譯 parfor | `npx mocha --no-parallel test/parfor.test.mjs --timeout 180000` | 12 passing |
 | R9 產製 API 錯誤回報 | `npx mocha --no-parallel test/unit-buildError.test.mjs --timeout 180000` | 11 passing |
-| 全套回歸 | `npm test` | **586 passing、1 pending**(2026-11-30 pt737c 實跑 exit 0,約 5 分;574＋unit-cleanFolder 44 → 56)。此前 **574 passing、1 pending**(2026-11-30 pt737b 實跑 exit 0,約 5 分;556＋unit-cleanFolder 26 → 44)。此前 **556 passing、1 pending**(2026-11-30 pt737 實跑 exit 0,約 5 分;451＋unit-pathInside 88〔1 pending〕＋unit-cleanFolder 8 → 26)。此前 **451 passing**(2026-11-26 排程第 667 項 m667a 內附 wsemi bundle 1.9.18 → 1.9.80 實跑 exit 0,約 4 分;447＋`unit-wsemipContract` 4〔18 → 22:原 getFiles 1 案改為 5 案〕)。此前 **447 passing**(2026-11-11 pt395 rollup 4.67.4 實跑 exit 0,約 4 分;444＋unit-buildCheck 3〔20→23〕;修前同日 rollup 3.30.0 實跑 444 passing)。此前 **444 passing**(2026-11-10 bb02 實跑 exit 0,約 4 分;428＋unit-rollupBabel 16)。此前 **428 passing**(2026-11-02 wpt268 實跑 exit 0,約 3 分;407〔wpt257b〕＋unit-genDocsDist 30＋unit-genDocsExams 由 77 改 72〔−5〕＋unit-ghPagesDeploy 由 14 改 10〔−4〕;wpt257b 時為 407＝原 284＋unit-genDocsExams 77＋unit-modifyReadme 32＋unit-ghPagesDeploy 14,wpt257 時為 376)。原 284 passing(rollupWorker 46、rollupParfor 7、parfor 12、unit-buildError 11、rollupCode 5、unit-workerScope 35、unit-rollupFileReturnCode 16、e2e-workerBrowser 15、unit-buildCheck 20、unit-cleanFolder 8、unit-wsemipContract 18、unit-wpfContract 6、unit-rejectShape 68、unit-tempCleanup 17;不加 `--exit` 能自行結束;2026-10-17 任務20261017051850 run01 換 wsemip 與 wpf 為 1.9.18 並套 R19/R20 後實跑,exit 0;修前基準 198) |
+| 全套回歸 | `npm test` | **816 passing、1 pending**(2026-12-07 wp981c 實跑 exit 0,約 4 分;807＋unit-modifyReadmeApi 90 → 99)。此前 **807 passing、1 pending**(2026-12-07 wp981b 實跑 exit 0,約 4 分;778＋unit-modifyReadmeApi 61 → 90)。此前 **778 passing、1 pending**(2026-12-07 wp981 實跑 exit 0,約 4 分;717＋unit-modifyReadmeApi 61)。此前 **586 passing、1 pending**(2026-11-30 pt737c 實跑 exit 0,約 5 分;574＋unit-cleanFolder 44 → 56)。此前 **574 passing、1 pending**(2026-11-30 pt737b 實跑 exit 0,約 5 分;556＋unit-cleanFolder 26 → 44)。此前 **556 passing、1 pending**(2026-11-30 pt737 實跑 exit 0,約 5 分;451＋unit-pathInside 88〔1 pending〕＋unit-cleanFolder 8 → 26)。此前 **451 passing**(2026-11-26 排程第 667 項 m667a 內附 wsemi bundle 1.9.18 → 1.9.80 實跑 exit 0,約 4 分;447＋`unit-wsemipContract` 4〔18 → 22:原 getFiles 1 案改為 5 案〕)。此前 **447 passing**(2026-11-11 pt395 rollup 4.67.4 實跑 exit 0,約 4 分;444＋unit-buildCheck 3〔20→23〕;修前同日 rollup 3.30.0 實跑 444 passing)。此前 **444 passing**(2026-11-10 bb02 實跑 exit 0,約 4 分;428＋unit-rollupBabel 16)。此前 **428 passing**(2026-11-02 wpt268 實跑 exit 0,約 3 分;407〔wpt257b〕＋unit-genDocsDist 30＋unit-genDocsExams 由 77 改 72〔−5〕＋unit-ghPagesDeploy 由 14 改 10〔−4〕;wpt257b 時為 407＝原 284＋unit-genDocsExams 77＋unit-modifyReadme 32＋unit-ghPagesDeploy 14,wpt257 時為 376)。原 284 passing(rollupWorker 46、rollupParfor 7、parfor 12、unit-buildError 11、rollupCode 5、unit-workerScope 35、unit-rollupFileReturnCode 16、e2e-workerBrowser 15、unit-buildCheck 20、unit-cleanFolder 8、unit-wsemipContract 18、unit-wpfContract 6、unit-rejectShape 68、unit-tempCleanup 17;不加 `--exit` 能自行結束;2026-10-17 任務20261017051850 run01 換 wsemip 與 wpf 為 1.9.18 並套 R19/R20 後實跑,exit 0;修前基準 198) |
 | R3 pending 清理單一擁有者 | `git grep -n -E "delete pendings\[" -- src/rollupWorkerCore.mjs` | 2 處:`rejectPendings`(異常 settle,:637)與 `recvMessage` 之 return(正常 settle,:789)。出現第 3 處即為手寫第二份清理 |
 | R3 ⑦ 先送後登記 | `git grep -n -E "wk\.postMessage\(dataSend\)\|pendings\[id\] = pm" -- src/rollupWorkerCore.mjs` | 呼叫函數(`genCaller`)之 postMessage :747 須在登記 :755 之前;工廠 init 之 postMessage :711(失敗時 terminate 後重拋) |
 | R3 ⑥ inner 送出兜底單一擁有者 | `git grep -n -E "(parentPort\|self)\.postMessage\(\|could not be cloned" -- src/rollupWorkerCore.mjs` | 送出原語只在 csm(:97、:99),只被 `sendMessage`(:176)內聯使用;兜底訊息 1 處(:185)。inner 他處出現 postMessage 即為繞過兜底 |
@@ -61,10 +61,12 @@
 | R24 複製 dist 之邏輯單一擁有者 | `git grep -n --untracked -E "copyFile\(" -- src bin ':!src/*.umd.js'` | 4 行:`src/docsCommon.mjs:44` 定義＋`src/genDocsDist.mjs:110` 呼叫(dist)＋`src/genDocsExams.mjs:308、:316` 呼叫(範例檔複製,非 dist)。`bin/gh-pages.mjs` 與 `genDocsExams` 他處複製 `./dist/` 即為分歧 |
 | R22 README 改指 gh-pages | `npx mocha --no-parallel test/unit-modifyReadme.test.mjs --timeout 180000` | 32 passing(2026-11-01 wpt257;對修前〔HEAD〕之 modifyReadme 跑同一測試檔:31 紅 1 綠,綠者為固定走工作樹 src 之 toolg 腳本案) |
 | R21/R24 錯誤碼 | `git grep -n --untracked -o -E "wptError\('WPT_DOCS_[A-Z_]+'" -- src/genDocsExams.mjs src/genDocsDist.mjs src/docsCommon.mjs` | 10 行 = `src/docsCommon.mjs` `WPT_DOCS_INVALID_OPT` 1(opt 為非一般物件,兩函數共用)；`src/genDocsExams.mjs` `WPT_DOCS_INVALID_PKG` 2、`WPT_DOCS_PATH_OVERLAP` 1、`WPT_DOCS_SRC_NOT_FOUND` 2；`src/genDocsDist.mjs` `WPT_DOCS_DIST_NOT_FOUND` 1、`WPT_DOCS_DIST_EMPTY` 1、`WPT_DOCS_PATH_OVERLAP` 2(新增錯誤一律經 `wptError` 並給 `WPT_DOCS_` 碼;opt 各鍵型別不符不拋錯,依 K3 改用預設) |
-| R21/R22 網址樣式、擁有者、gh-pages 網址組成之單一擁有者 | `git grep -n --untracked -E "newCdnUrlRegex\(\|getRepoOwner\(\|ghPagesUrl\(" -- src ':!src/*.umd.js'` | 9 行:`src/ownPkg.mjs` 定義 3(:9、:21、:31)＋`src/genDocsExams.mjs:144、:226、:290`(getRepoOwner、newCdnUrlRegex(owner)、ghPagesUrl)、`src/modifyReadme.mjs:47、:48、:64`(getRepoOwner、newCdnUrlRegex()、ghPagesUrl)。他處出現第二份 CDN 網址正規式或自行以 `.github.io` 組網址即為分歧(wpt257b 起 gh-pages 網址組成收於 `ghPagesUrl`;變異 o01–o05 全殺) |
+| R21/R22 網址樣式、擁有者、gh-pages 網址組成之單一擁有者 | `git grep -n --untracked -E "newCdnUrlRegex\(\|getRepoOwner\(\|ghPagesUrl\(" -- src ':!src/*.umd.js'` | 9 行:`src/ownPkg.mjs` 定義 3(:9、:21、:31)＋`src/genDocsExams.mjs:144、:226、:290`(getRepoOwner、newCdnUrlRegex(owner)、ghPagesUrl)、`src/modifyReadme.mjs:65、:66、:82`(getRepoOwner、newCdnUrlRegex()、ghPagesUrl;行號 2026-12-07 wp981 後)。他處出現第二份 CDN 網址正規式或自行以 `.github.io` 組網址即為分歧(wpt257b 起 gh-pages 網址組成收於 `ghPagesUrl`;變異 o01–o05 全殺) |
 | R25 babel 轉譯隔離(不讀使用端設定、外掛模組物件、自帶外掛) | `npx mocha --no-parallel test/unit-rollupBabel.test.mjs --timeout 180000` | 16 passing(2026-11-10 任務20261110095259 bb02;約 30 秒;對修前 HEAD:5 綠 11 紅〔綠者為對照、使用端標準版 babel.config.js〔Babel 7 接受〕、browserslist 有效設定 2 案〔改前 preset 亦不採用,屬回歸鎖〕、.vue 篩選〔與 6.1.0 同規則〕〕;變異 m01–m20:17 殺、3 等價存活〔m05 移除 preset 層 targets、m14 只移除 `browserslistConfigFile`、m15 只移除頂層 targets——三者互為備援,m16 兩者皆移除即殺〕,見 `sgud/exp/experience.md` 二十四) |
 | R25 babel 設定與轉譯外掛之單一擁有者 | `git grep -n --untracked -E "^[^/]*(from '@babel/\|from '@rollup/plugin-babel'\|babelrc:\|configFile:\|browserslistConfigFile:\|useBuiltIns:\|corejs:\|'@babel/(preset\|plugin)-)" -- src ':!src/*.umd.js'` | 6 行:`src/rollupBabel.mjs:1`(`@babel/core`)、`src/rollupFile.mjs:15`(preset-env)、`:16`(transform-runtime)、`:347`(`babelrc: false`)、`:348`(`configFile: false`)、`:349`(`browserslistConfigFile: false`;其下 `:350` 為頂層 `targets,`)。出現 `@rollup/plugin-babel`、`useBuiltIns`、`corejs`、以字串指名之 preset/外掛(`'@babel/preset-…'`、`'@babel/plugin-…'`),或他檔另 import `@babel/core` 即違反 |
 | R21/R22 不寫死套件名與擁有者 | `git grep -n --untracked -E "w-fft\|w-demores\|yuda-lyu" -- src/genDocsExams.mjs src/modifyReadme.mjs src/ownPkg.mjs` | 6 行,程式邏輯只有 `src/genDocsExams.mjs:121` 之 `keepCdn` 預設值 `['w-demores']`;其餘為 JSDoc 與註解之說明文字。程式邏輯出現其他套件名或 `yuda-lyu` 即違反(變異 g31、m01 已證測試分得出) |
+| R28 API 標記區單一入口 | `git grep -n --untracked -E "applyReadmeApi\(\|wpt:api" -- src ':!src/*.umd.js'` | `applyReadmeApi(` 2 行(`src/readmeApi.mjs` 定義、`src/modifyReadme.mjs` 呼叫);`wpt:api` 之比對樣式只在 `src/readmeApi.mjs` 之 `reMarkLoose`、`reMarkLine`(`modifyReadme.mjs` 只出現於 JSDoc)。他處另寫標記解析即為分歧 |
+| R28 API 表 | `npx mocha --no-parallel test/unit-modifyReadmeApi.test.mjs --timeout 180000` | 99 passing(2026-12-07 wp981c;約 1 秒;wp981c 增 9 案:`files=` 指向 src 外、套件根內,其中 7 案與改寫之 1 案於改前版紅、2 案守「行為不得改變」)。wp981 之 61 案:改前版 `modifyReadme` 61 紅;拿掉 `api` 欄位之斷言後仍 56 紅,餘 5 案守「行為不得改變」——無標記、標記字樣在程式碼內、表已是現行不寫檔。wp981b 之 `.vue` 案:加 `.vue` 前之版本全紅 |
 
 ## 〇、輸入空間之軸(worker 包裝類規則建表之起點)
 
@@ -483,7 +485,7 @@
   ②徽章(`img.shields.io`、`www.jsdelivr.com/package/…`)、第三方套件、自有套件之非 `/dist/` 路徑(如 `w-demores` 之 `/res/…`)、`/dist/` 資料夾本身、外形相似者一律不動。
   ③原行為維持:其餘字樣 `<本套件名>@x.y.z` 換成 package.json 之現行版號(正規式未改)。
   ④取不到擁有者(無 `repository`、非 GitHub 主機):**不拋錯**,網址不改寫,`console.log` 一行 `warning: …` 並計入回傳之 `warnings`(僅當 README 確有對應網址時);版號替換照常。
-  ⑤內容無變動時不寫檔(原為無條件寫檔);回傳 `{ changed, rewrites, warnings }`(原回傳 undefined,呼叫端皆忽略)。
+  ⑤內容無變動時不寫檔(原為無條件寫檔);回傳 `{ changed, rewrites, warnings, api }`(原回傳 undefined,呼叫端皆忽略;`api` 為 2026-12-07 起之 API 標記區結果,見 R28)。
 - **理由與依賴**:同 R21。README 之網址指向各套件 gh-pages 之 `dist/`,該 `dist/` 由 R24(`genDocsDist` 於建置時把 `./dist/` 複製到 `docs/dist/`,隨 `docs/` 部署)產生,故:有 dist 之套件須在 `script.txt` 於 `git add` 上方加入 `node toolg/genDocsDist.mjs`(wpt268 起;取代 wpt257b 之「R23 部署時提供」,亦取代 wpt257 所述之「13 套件新增只複製 dist 之 `toolg/gDocsExams.mjs`」);README 引用**其他**自有套件(例 w-serv-* 引用 w-converhp 之 client)時,對方套件亦須已發布過含 `docs/dist/` 之版本。
 - **站點全集與判準**:盤點 2026-11-01(主控任務 20261101202155 之 `scan/scanOwnCdn.json`):README 有 `/dist/` CDN 網址者 44 套件 50 處(48 自身釘版、2 他套件未釘版〔w-serv-broadcast、w-serv-webdata 引用 w-converhp〕);其中 13 套件無 `toolg/gDocsExams.mjs`/`gDocExams.mjs`(w-comor-hapi、w-comor-mqtt、w-comor-socketio、w-websocket-client、w-comor-websocket、w-converhp、w-conversi、w-converws、w-converws-client-webworker、w-serv-broadcast、w-serv-webdata、w-runqws、w-serv-hapi),其 gh-pages `dist/` 由 R23 提供即可。README 內 `raw.githubusercontent.com` 形態(w-mousekey 等 11 處)非 CDN `/dist/`,本規則不處理。
 - **測試**:`test/unit-modifyReadme.test.mjs`(11 種網址形式、Markdown/反引號/引號/同行多網址邊界、徽章與相似者不動、版號替換維持、無對應不寫檔〔mtime〕、CRLF 與 BOM 保留與冪等、8 種 repository 形式、4 種取不到擁有者、以未改之 `toolg/modifyReadme.mjs` 於假套件夾執行)。
@@ -520,6 +522,8 @@
 | `src/genDocsExams.mjs` `isOutside`、`relUrl`、`isSimpleDistPath` | 本即分段判定(posix 形式),不改 |
 | `src/buildCheck.mjs` `cleanFolderStrict` 之 cwd 上層判定(`nCwd.startsWith(nAbs + path.sep)`) | 前綴含尾端分隔字元,等價於分段,不改 |
 | `src/genDocsExams.mjs`、`src/modifyReadme.mjs` 之 `startsWith('/dist/')`、`startsWith(擁有者.github.io/)` | 網址路徑之前綴且含分隔字元,不改 |
+| `src/readmeApi.mjs` `resolveImport`(追讀範圍:src 內之檔限 src、src 外之檔限套件根;補副檔名後限套件根)、`collectApi`(`files=` 所列檔限套件根;不存在之警告依是否在 src 分字句) | 經 `isInside`,已套(2026-12-07 wp981、wp981c,R28) |
+| `src/readmeApi.mjs` `resolveImport` 之 `startsWith('./')`、`startsWith('../')` | 匯入指定字之前綴(分辨相對路徑與套件名),非路徑內外判定,不改 |
 
 - **測試**:`test/unit-pathInside.test.mjs`(88:`isInside` 表列〔`..foo`、`..`、`../x`、基準夾本身、子項、絕對路徑在外、Windows 大小寫與另一磁碟〕,及上表 6 個呼叫點各一組表列,含「僅字面路徑在內」「僅實際路徑在內」之連結案;另一磁碟以本機不存在之磁碟代號驗)。2026-11-30 變異 21 個:20 殺、1 等價(拿掉 `r === ''` 子句,空字串本即滿足其後各條件)。
 
@@ -555,11 +559,37 @@
   - 值為使用者提供之程式碼,不做語法檢查;不合法者由 rollup 解析時失敗。
   - 存取器型之 `opt.replace`(於 `rollupFiles`、`rollupCode` 之 `{ ...opt }` 展開時再被讀一次)以快照覆蓋,下游只見檢測當下之值;展開時之該次讀取拋錯屬病態輸入,不處理。
 
+### R28 README 之 API 標記區:modifyReadme 依 src 之 JSDoc 產生公開 API 表
+
+(2026-12-07 排程第 981 項 wp981 新增;主控之自有套件 README 格式規格〈API 標記區〉一節。同日 wp981b 依主控裁示加 `.vue` 元件,即 ③ 與 ⑨;同日 wp981c 依主控裁示把 `files=` 之範圍由 src 改為套件根,即 ③、④ 與 ⑨。)
+
+- **規則**:
+  - ①README 無 `wpt:api:start`／`wpt:api:end` 標記行:不讀 src、README 之處理與 R22 逐位相同,回傳 `api: { files: [], count: 0 }`。
+  - ②成對(兩行各自成一行、起始在前、各恰一個):兩行之間換為表格 `| 名稱 | 參數 | 說明 |`(前後各一空行;換行字元同起始標記行);表在 CDN 網址改寫與版號替換之前產生,表內之自有套件網址同受 R22 處理。
+  - ③公開入口:未給 `files=` 時為 package.json 所在夾之 `src` 第一層、檔名不以 `_` 起首之 `.mjs` 與 `.vue`(字元碼排序;`.vue` 檔名為 `App` 後接非小寫字母者為示範頁,不算——`App.vue`、`AppZone*.vue` 等);起始標記帶 `files=`(逗號分隔、相對 src)時只讀所列檔、依所列順序(示範頁之排除不適用);所列路徑解析後(`..` 夾在中間、絕對路徑皆同)須在套件根(src 之上一層)內才讀,可在 src 之外(如 `../server/x.mjs`);`api.files` 與警告內之路徑相對 src。不存在、為資料夾、非 `.mjs`/`.js`/`.vue`、在套件根之外者略過該檔並警告(套件根之外者 `is outside the package`;不存在者 src 內稱 `not found in src`、src 外稱 `not found in the package`)。
+  - ④`.mjs`/`.js` 入口之可列者為其匯出中帶 JSDoc 之函數與類別:預設匯出以函數名(匿名者以檔名)、具名匯出以匯出名;預設匯出為物件常值者列其函數成員為「檔名.鍵」(只一層,getter/setter 不列),具名匯出之物件為「匯出名.鍵」;經 import、`export … from`、`export * from` 之相對路徑(`.mjs`/`.js`)追讀,追讀範圍依**發出匯入之檔**:src 內之檔只追 src 內,src 外之檔(`files=` 指向之入口與由它追讀者)追套件根內(補副檔名後之檔亦須在套件根內);套件匯入、範圍外與其他類型之檔不追;`export * from` 依 ESM:本模組自行匯出之同名者遮蔽之、不轉出來源之 default;匯出值為呼叫結果等其他運算式者,JSDoc 帶 `@param`、`@returns`、`@function`、`@method` 等函數標籤才列;常值、陣列不列;`@private`、`@ignore`、`@access private` 不列;`@file`、`@typedef`、`@callback` 區塊與 `/***` 橫幅不算函數之 JSDoc;同一定義只列最先出現者。
+  - ⑤參數:`@param`(含 `@arg`、`@argument`)之名稱依序(含 `opt.xxx`,照原文,不去重),`[name]`、`[name=…]`、`{型別=}` 加中括號。說明:JSDoc 說明段第一個非空行(無則取 `@description`);去 `<br>` 與行尾反斜線,`{@link}` 轉為 Markdown;儲存格內之 `|` 前反斜線為偶數個者補一個跳脫、行內程式碼以外之 `<` 改 `&lt;`。
+  - ⑥無可列項目:區內寫「無公開 API 說明」並警告。
+  - ⑦標記不成對、重複、不自成一行、起始標記帶 `files=` 以外之屬性(含 `files=` 清單項帶空白、`=` 或引號者,如漏逗號):不改標記區、警告;圍欄程式碼區塊與行內程式碼內之標記字樣不算標記;圍欄之起始縮排不限(清單內之圍欄),結束圍欄之縮排至多比起始多 3 格。
+  - ⑧只讀檔、靜態解析(`.mjs`/`.js` 以 acorn,`.vue` 以 vue-eslint-parser),不 import、不執行、不編譯被讀之檔;內容無變動不寫檔(R22 ⑤)。解析 `.vue` 不得用 `vue-template-compiler`:它載入時若所在專案之 `vue` 版本與自身不同即拋錯,會使 `modifyReadme` 於元件庫整支失敗。
+  - ⑨`.vue` 入口(`files=` 所列或未給時取得者):
+    - 每個元件一列;名稱=檔名去副檔名。
+    - 參數=`@vue-prop` 之名稱,依出現順序、同名只列一次(含 `opt.xxx`,照原文);加中括號之判準為二者任一:`@vue-prop` 寫為可選(`[name]`、`[name=…]`、`{型別=}`),或元件 `props` 未把它宣告為必填(陣列寫法一律非必填;物件寫法僅字面 `required: true` 且無 `default` 者必填);`props` 內無此名或無法靜態判定(展開、匯入之變數)時只看寫法。
+    - 說明=元件 JSDoc 第一行,有 `@vue-event` 時其後空一格附「事件:a、b」(同名只列一次,含 `*`)。元件 JSDoc=`export default`(或所匯出變數宣告)前之區塊;無者取選項物件之外第一個帶 `@vue-prop`/`@vue-event` 之區塊。其他位置帶該兩標籤之區塊(如方法上)只併名稱,不取說明。
+    - 說明行、`@vue-prop`、`@vue-event` 皆無之元件:該列說明寫「無公開 API 說明」並警告;元件 JSDoc 帶 `@private`/`@ignore` 者不列。
+    - 註冊檔(無 `<template>`,且預設匯出之 `install` 內以 `*.component(名, X)` 註冊匯入之綁定):不列本檔,改依註冊順序列所註冊之 `.vue` 元件(追讀範圍同 ④;註冊套件、範圍外或非 `.vue` 者不列;匯入之檔不存在時警告)。
+- **理由**:README 之 API 清單手寫易過時,由原始碼之 JSDoc 產生;只讀不執行,建置時不起被讀模組之副作用。src 第一層之 `.vue` 於元件庫幾乎全是示範頁(2026-12-07 盤點 19 個套件,元件本體在第一層者只有 2 個),故排除 `App` 起首者;元件庫之 `files=` 多指向只做註冊之外掛檔(14 個標記中 5 個),不追註冊即只得一列空話。
+- **站點全集與判準**:`src/readmeApi.mjs` 之 `applyReadmeApi` 為單一入口,只被 `src/modifyReadme.mjs` 呼叫;警告一律併入 `modifyReadme` 回傳之 `warnings` 並印一行 `warning: …`。
+- **盤點指令**:見頂部表 R28 列。
+- **測試**:`test/unit-modifyReadmeApi.test.mjs`(見三);規格逐列於改前版皆紅。
+- **已知限制**:見四之二。
+
 ## 二、已確立的單一擁有者
 
 | 決定 | 擁有者 | 備註 |
 |---|---|---|
 | 自有套件網址之樣式與 GitHub 擁有者之取得(R21、R22) | `src/ownPkg.mjs` 之 `newCdnUrlRegex()`、`getRepoOwner(pks)` | genDocsExams 與 modifyReadme 共用;新增 CDN 主機/形態只改此處;內部用,不入 jsdoc |
+| README API 標記區之辨識、公開函數之收集與表格產生(R28) | `src/readmeApi.mjs` 之 `applyReadmeApi` | 內部用(以 `//` 註解,不入 jsdoc);`modifyReadme` 只呼叫它 |
 | 範例頁之產製(R21) | `src/genDocsExams.mjs` 之 `genDocsExams` | 各套件 `toolg` 只呼叫它,不自寫複製與取代;**不複製 dist、不複製他自有套件**(他自有套件一律改寫為其 gh-pages 網址) |
 | 複製 `./dist/` 至 `./docs/dist/`(R24) | `src/genDocsDist.mjs` 之 `genDocsDist` | 各有 dist 之套件 `toolg/genDocsDist.mjs` 一行呼叫;dist 不存在或為空即拋錯;`bin/gh-pages.mjs` 與 `genDocsExams` 皆不複製 dist |
 | 部署 `-d` 資料夾至 gh-pages(R23) | `bin/gh-pages.mjs` | 各套件 `package.json` 之 `"deploy": "gh-pages -d docs"` 解析至此 bin;**職責僅部署**,不提供 dist(`--no-dist`、`--dist-map` 已移除) |
@@ -624,6 +654,7 @@
 | async cb(R4) | 見 R4 | | `test/rollupParfor.test.mjs` |
 | 發布前閘門(模板變更時) | 下游全部 worker 產製(2026-10-13 為 10 處:w-pubsub 2、w-json-stream、w-cluster、w-gis、w-converhp 3、w-component-vue 2 之 rollupWorkerCore 直呼)以新 src 重產,Node 與真 Chromium 之呼叫結果與修前逐項相同 | 他 repo 唯讀,參數照抄其 toolg,產物落 `./tmp/`;w-pubsub 須起 server(埠 8700–8749 內)、子程序 NODE_PATH 指其 node_modules;未壓縮產物含隨機暫存名,逐位元組比對前正規化 `temp[A-Za-z0-9]{20,}` | 臨時腳本(不入版控;作法見 `sgud/exp/experience.md` 十六) |
 | babel 轉譯隔離(R25) | 使用端設定 10 種(含 browserslist 兩檔並存、`BROWSERSLIST` 無效)不影響產物;id 篩選表同 plugin-babel 6.1.0;保留 ES 模組語法;caller 逐鍵同 6.1.0;sourcemap 行對應;使用端根目錄有 Babel 7 時仍用本套件之 core、preset-env、transform-runtime(計數呼叫) | 乾淨子程序以假使用端資料夾為 cwd;以「函數本體是否被重印」判定是否經 babel(頂層 `let` 會被 rollup 補分號,不可作觀察點);假 Babel 7 被載入即拋錯;本套件之 Babel 8 以轉接模組巢狀安裝;修前紅燈須於 HEAD 副本(Babel 7 之 node_modules)跑,因本 repo 之 node_modules 已換 Babel 8 | `test/unit-rollupBabel.test.mjs` |
+| README API 標記區(R28) | 無標記(逐位不變、不讀 src);圍欄與行內程式碼內之標記字樣(結束圍欄縮排、資訊字串含反引號);成對(預設/具名匯出、物件成員、轉出追讀、`export * from` 之遮蔽與不轉出 default、循環、參數與說明、跳脫、CRLF/BOM、與網址改寫併用);`files=`(所列順序、不存在、資料夾、套件根外〔含 `..` 夾在中間、同前綴之相鄰資料夾、絕對路徑〕、src 外而套件根內之入口及其追讀範圍、非 `.mjs`/`.js`/`.vue`、空;符號連結未測——範圍判定依字面路徑,不解析連結);公開入口(`_` 起首、子資料夾、示範頁、非 `.mjs`/`.vue`);無可用 JSDoc(含無 src、解析失敗);標記不合格 16 形;無變動不寫檔(mtime);`.vue` 元件(`props` 物件與陣列寫法、中括號判準、事件、有無 JSDoc、`@private`、各種匯出寫法、`<script setup>`、CRLF/BOM、解析失敗、註冊檔) | `test/_tmp/modifyReadmeApi/` 內以假套件夾(README、package.json、src/)比對整份 README 與回傳值;「不執行」以載入即寫檔並拋錯之模組驗 | `test/unit-modifyReadmeApi.test.mjs` |
 | 相依升版之下游等價(R25 類) | 改相依或建置設定時,下游套件之建置列產物與改前逐位元組相同 | 下游以 `git ls-files` 自工作樹逐位元組建副本(不用 `git archive`)、`npm ci --min-release-age=0`、先跑改前基準並快照、再 `npm i -D <tgz>`;同路徑之改前基準與改後比(含路徑相依之 `data-v-*` 雜湊與內嵌絕對路徑者,對正式 repo 只能正規化後比);跑全套、lint 對照 | 臨時腳本(作法見 `sgud/exp/experience.md` 二十四) |
 
 **紅燈之跑法**:新測試須先證其能分辨修前與修後。src 已改者**不用 stash/checkout**:以 `git show HEAD:src/<檔>` 把 `git ls-files src` 全部取出至 `./tmp/<案名>/head/src`,把工作區之 `test`、`test-code-in`、`test-code-out-cp`、`package.json` 複製至該副本根目錄,以副本為 cwd 跑 mocha(測試以 `../src` 引用副本之 src;node_modules 由上層解析)——各測試檔以 `path.resolve('./src/…')` 取模組者亦因 cwd 而指向副本。改碼前之紅燈若會遺留存活 worker(懸置之持久實體、懸置之 parfor),以 `mocha --exit` 跑,否則 mocha 不結束;綠燈則不加 `--exit` 跑一次,能自行結束即證明無遺留。**測試行程執行中(含啟動載入之數十秒)不得改任何受測檔案**(2026-10-13 曾因此載入半改之模板而產出壞產物)。
@@ -662,6 +693,18 @@
 | runin browser 之一般產物引用 Node 內建模組 | Node 端可用(全庫 23 套件以此建 Node 用之 umd),瀏覽器分支取全域為 undefined;屬呼叫端以 runin、external、bNodePolyfill 設定之責任(R16 ①豁免) |
 | 非字面值之動態 `import(變數)`、try 內之字面 `require`(commonjs 預設保留原生) | 不經解析,建置不擋(R16 已知限制) |
 | 清空失敗時已刪之項目不還原;同一輸出資料夾之並發建置不支援 | 同 vite、webpack(R18 已知限制) |
+| `.mjs`/`.js` 入口匯入或轉出之 `.vue` 不追讀 | 元件只經 `.vue` 入口(`files=` 或 src 第一層)列出(R28) |
+| 註冊檔只認 `install` 內之 `*.component(名, 匯入綁定)` | `Vue.use(子外掛)`、以物件迴圈註冊等不追,該檔視為一個元件(通常得「無公開 API 說明」之列)(R28) |
+| 元件之 `mixins`/`extends` 不追讀;`lang="ts"` 之 `<script>` 無法解析 | 前者之 prop 須寫在本元件之 `@vue-prop` 才列;後者警告略過(R28) |
+| 元件列之參數欄可能很長;說明照元件 JSDoc 第一行 | 大型元件 `@vue-prop` 上百個時一格數千字元(2026-12-07 實測最長約 5.7 千);第一行若是補充事項而非元件簡介亦照列,由該套件改其 JSDoc(R28) |
+| 頂層縮排 4 格以上之孤立圍欄字樣 | 視為清單內圍欄之起始(清單內之圍欄縮排常逾 3 格,不解析清單結構即無法分辨);其後之標記被視為在圍欄內而不更新,不改壞內容(R28) |
+| API 表不分析工廠呼叫結果之內部 | `export default mk()` 且匯出處無函數標籤之 JSDoc 者不列;工廠回傳物件之方法(如資料庫操作物件之 select)非匯出,不列(R28) |
+| API 表之名稱不含來源檔 | 不同檔之同名具名匯出會出現兩列同名;以 `files=` 限定公開入口(R28) |
+| API 表之預設公開入口含 src 第一層全部非 `_` 起首之 `.mjs` | 內部模組未以 `_` 起首且有 JSDoc 者會被列入;由該套件以 `files=` 限定(R28) |
+| API 表之讀檔範圍依字面路徑判定,不解析符號連結 | 套件根(或 src)內之連結指向範圍外者照讀;`files=` 指入套件根內之 `node_modules` 亦照讀(R28) |
+| src 內之檔匯入恰指向 src 資料夾本身(`'../src'`)時,補副檔名得套件根之 `src.mjs` | 該檔在 src 外而在套件根內,照讀(wp981 起如此,wp981c 未改);實務上無此寫法(R28) |
+| 物件成員只展開一層 | 巢狀物件、展開運算子(`...x`)與計算鍵之成員不列(R28) |
+| `export * as 名稱 from` 不追讀 | 命名空間匯出之函數不列(2026-12-07 全部自有套件 0 處使用;R28) |
 
 ## 五、破壞性變更紀錄
 

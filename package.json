@@ -1,6 +1,7 @@
 {
   "name": "w-package-tools",
-  "version": "1.1.36",
+  "version": "1.1.37",
+  "description": "自有套件之打包、文件產生與版號等建置輔助工具",
   "dependencies": {
     "@babel/core": "^8.1.4",
     "@babel/eslint-parser": "^7.29.13",
@@ -58,7 +59,12 @@
   "keywords": [
     "package",
     "tool",
-    "build"
+    "build",
+    "rollup",
+    "打包",
+    "web worker",
+    "readme",
+    "gh-pages"
   ],
   "author": "yuda-lyu(semisphere)",
   "license": "MIT",
