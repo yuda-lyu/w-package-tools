@@ -1,6 +1,6 @@
 {
   "name": "w-package-tools",
-  "version": "1.1.38",
+  "version": "1.1.39",
   "description": "自有套件之打包、文件產生與版號等建置輔助工具",
   "dependencies": {
     "@babel/core": "^8.1.4",
@@ -32,7 +32,7 @@
     "lodash-es": "^4.18.1",
     "mocha": "^12.0.3",
     "postcss": "^8.5.34",
-    "rollup": "^4.69.0",
+    "rollup": "^4.69.1",
     "rollup-plugin-node-polyfills": "^0.2.1",
     "rollup-plugin-postcss": "^4.0.2",
     "rollup-plugin-vue": "^5.1.9",
