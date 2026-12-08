@@ -31,7 +31,8 @@ import { rejectWpt, readOptReplace, KEY_NODE_ENV, MSG_INVALID_REPLACE } from './
  * ①產物仍引用之無法解析裸引用(套件或子路徑不存在、不存在之node:模組)建置失敗，Node內建模組除外(但iife、或runin為browser且bNodePolyfill時，未明列於external之內建模組亦失敗)；只以受守衛(try、.catch)之動態import()引用之選用相依只警告；確為執行期由使用端提供之模組須明列於opt.external；
  * ②require(非字面值)會被commonjs換成呼叫即拋錯之樁，未受守衛(不在try內)之呼叫即建置失敗；
  * ③format非es時，原始碼(含被打包之相依)取用import.meta之url以外屬性(dirname、filename、resolve、main、env、glob等)須受守衛(typeof、??、?.、條件判斷)，否則建置失敗(rollup只模擬url，其餘換成undefined)；亦不得寫入import.meta、以別名或解構取出url以外屬性；
- * ④format為umd或cjs時，產物內不得有與import.meta.url墊片同名之宣告(umd：__filename、location；cjs：函數內之__filename)，否則墊片綁到該宣告而載入即TDZ或得錯值；import.meta.url於umd、cjs為產物檔之URL(非原始碼位置)。
+ * ④format為umd或cjs時，產物內不得有與import.meta.url墊片同名之宣告(umd：__filename、location；cjs：函數內之__filename)，否則墊片綁到該宣告而載入即TDZ或得錯值；import.meta.url於umd、cjs為產物檔之URL(非原始碼位置)；
+ * ⑤format非es、system時，入口不得同時有default匯出與具名匯出(含export *)，否則產物之module.exports(iife之全域、amd之模組值)成為{ default, ...具名 }而非default本身(require()與<script>用法即壞)；入口只留default(具名者移至另一模組或掛在default上)，只有default或只有具名者照常。
  *
  * @param {Object} opt 輸入設定物件
  * @param {String} opt.fn 輸入原始碼檔案名稱字串，檔案需含副檔名，不含所在資料夾

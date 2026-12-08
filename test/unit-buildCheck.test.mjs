@@ -60,7 +60,7 @@ let fx = {
     tdzLet: H + `let __filename = fileURLToPath(import.meta.url)\nexport default function where() { return __filename }\n`,
     tdzConst: H + `const __filename = fileURLToPath(import.meta.url)\nexport default function where() { return __filename }\n`,
     tdzVar: H + `var __filename = fileURLToPath(import.meta.url)\nexport default function where() { return __filename }\n`,
-    tdzExportLet: H + `export let __filename = fileURLToPath(import.meta.url)\nexport default function where() { return __filename }\n`,
+    tdzExportLet: H + `export let __filename = fileURLToPath(import.meta.url)\nexport function where() { return __filename }\n`, //只有具名匯出(與default混用者於umd即建置失敗, 帳本R29)
     tdzComma: H + `let a = 1, __filename = fileURLToPath(import.meta.url)\nexport default function where() { return a + __filename }\n`,
     tdzDestr: H + `const { __filename } = { __filename: fileURLToPath(import.meta.url) }\nexport default function where() { return __filename }\n`,
     tdzFunc: H + `function __filename() { return 'fn' }\nlet u = fileURLToPath(import.meta.url)\nexport default function where() { return u + __filename() }\n`,
@@ -359,7 +359,8 @@ describe('import.meta類: 墊片不被劫持、url以外屬性與worker inner使
                 assert.strict.deepStrictEqual(res.state, 'resolve', `${c} bMinify[${bMinify}]: ${res.e && msgOf(res.e)}`)
                 //R17(文件化): umd之import.meta.url為產物檔之URL(取得產物檔之完整路徑); 使用者之同名宣告仍為其自身之值(fn、class、import綁定)
                 let want = { tdzComma: '1' + fp, tdzFunc: fp + 'fn', tdzClass: fp + 'function', tdzImport: fp + 'imp' }[c] || fp
-                assert.strict.deepStrictEqual(await loadWhere(fp, 'umd'), want, `${c} bMinify[${bMinify}]`)
+                let got = c === 'tdzExportLet' ? req(fp).where() : await loadWhere(fp, 'umd') //tdzExportLet只有具名匯出, module.exports為物件
+                assert.strict.deepStrictEqual(got, want, `${c} bMinify[${bMinify}]`)
                 if (c === 'tdzExportLet') {
                     //R17(文件化): 具名匯出之__filename亦為產物檔之完整路徑(輸出內之綁定改名不影響匯出名)
                     assert.strict.deepStrictEqual(req(fp).__filename, fp, `tdzExportLet named export bMinify[${bMinify}]`)

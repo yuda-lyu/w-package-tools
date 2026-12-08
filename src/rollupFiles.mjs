@@ -8,6 +8,8 @@ import { rejectWpt, readOptReplace, MSG_INVALID_REPLACE } from './wptCommon.mjs'
 /**
  * 使用rollup轉譯檔案
  *
+ * 建置期檢查同rollupFile，fns各檔即入口(format非es、system時，任一檔同時有default與具名匯出即reject)。
+ *
  * @param {Object} opt 輸入設定物件
  * @param {String|Array} opt.fns 輸入原始碼檔案名稱字串陣列，各檔案含副檔名，不含所在資料夾
  * @param {String} [opt.fdSrc='./'] 輸入原始碼檔案所在資料夾字串，預設'./'

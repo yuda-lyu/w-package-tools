@@ -8,7 +8,7 @@ import { rejectWpt, rmTempFile, readOptReplace, MSG_INVALID_REPLACE } from './wp
 /**
  * 使用rollup轉譯程式碼
  *
- * 建置期檢查同rollupFile(無法解析之裸引用、動態require樁、import.meta之屬性與墊片)。
+ * 建置期檢查同rollupFile(無法解析之裸引用、動態require樁、import.meta之屬性與墊片、formatOut非es、system時之default與具名匯出混用)，codeSrc即入口。
  *
  * @param {String} codeSrc 輸入程式碼字串
  * @param {Object} opt 輸入設定物件

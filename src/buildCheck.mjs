@@ -6,7 +6,8 @@ import * as eslintScope from 'eslint-scope'
 import { wptError } from './wptCommon.mjs'
 
 
-//buildCheck, 內部用(非公開API): 建置期檢查(帳本R16、R17)與清空資料夾(帳本R18)
+//buildCheck, 內部用(非公開API): 建置期檢查(帳本R16、R17、R29)與清空資料夾(帳本R18)
+//  R29 匯出形狀: 非es、system格式之入口同時有default與具名匯出即錯誤(產物之module.exports成為{ default, ...具名 }而非default本身); worker之inner除外
 //  R16 引用: 產物仍引用之無法解析裸引用(Node內建模組除外, 受try/catch守衛之動態import()只警告)即錯誤; 產物不可能取得內建模組者(iife、瀏覽器且bNodePolyfill)不豁免; commonjs動態require樁之未受守衛呼叫即錯誤; 瀏覽器worker之inner不得引用外部模組(rollupWorkerCore以imports與findFreeRequires判定)
 //  R17 import.meta: 非es格式存活之url以外屬性未受守衛即錯誤; umd/cjs之url墊片內之__filename(umd另有location)不得綁到產物內之宣告(依輸出之實際綁定判定)
 //  R18 清空: 非success即拋錯, 暫時性占用與並發刪除自寫重試, 拒絕清空根目錄與cwd(含其上層)
@@ -325,7 +326,7 @@ function findFreeRequires(code) {
 
 
 //genBuildCheck, 供rollupFileCore: 回傳{ onwarn, plugin }, onwarn記錄rollup之UNRESOLVED_IMPORT(照常輸出警告), plugin(須置於terser之前)於renderChunk依產物判定, 不通過即this.error(RollupError)
-//  cfg: { external(呼叫端明列之external陣列), runin, bNodePolyfill, workerInner(rollupWorkerCore之inner: 'nodejs'或'browser', 一般建置為null) }
+//  cfg: { external(呼叫端明列之external陣列), runin, bNodePolyfill, workerInner(rollupWorkerCore之inner: 'nodejs'或'browser', 一般建置為null; inner另有R16③、R17③之檢查且不受R29) }
 function genBuildCheck(cfg = {}) {
     let unresolved = new Map() //source -> Set(importer)
     let survivors = {} //module id -> Set(存活之屬性名, 裸用為'(bare)')
@@ -363,6 +364,13 @@ function genBuildCheck(cfg = {}) {
             let ids = new Set([...chunk.imports, ...chunk.dynamicImports])
             let fail = (code, message) => {
                 this.error({ code, message: `[w-package-tools] ${message}` })
+            }
+
+            //R29: 入口同時有default與具名匯出, 非es、system格式下rollup以named模式輸出且只警告MIXED_EXPORTS, 產物之module.exports(iife之全域)成為{ default, ...具名 }, default(常為建構子)須經.default取得
+            //  判定條件同rollup之getExportMode; chunk.exports以'*<模組id>'表示外部模組之export *; worker之inner由外層以CommonJS包裝取用其匯出(帳本R7), 不在此限
+            if (!cfg.workerInner && fmt !== 'es' && fmt !== 'system' && chunk.exports.length > 1 && chunk.exports.includes('default')) {
+                let named = chunk.exports.filter((n) => n !== 'default').map((n) => (n.startsWith('*') ? `* from '${n.slice(1)}'` : n))
+                fail('WPT_MIXED_EXPORTS', `entry[${relId(chunk.facadeModuleId)}] has a default export and named exports: ${named.join(', ')}; in format[${fmt}] the value the product exports (module.exports, iife global or amd module value) then becomes an object { default, ... } instead of the default export, which breaks require() and <script> usage; keep only the default export in the entry: move the named exports to another module, or attach them as properties of the default export`)
             }
 
             //R16③: rollupWorkerCore之瀏覽器inner, worker內無require: 不得引用任何外部模組(含Node內建模組與列於external者), 亦不得有未受守衛之free require
