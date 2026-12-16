@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#addVersion">addVersion</a></li><li><a href="global.html#cleanFolder">cleanFolder</a></li><li><a href="global.html#extractHtml">extractHtml</a></li><li><a href="global.html#genDocsDist">genDocsDist</a></li><li><a href="global.html#genDocsExams">genDocsExams</a></li><li><a href="global.html#getPks">getPks</a></li><li><a href="global.html#getReadme">getReadme</a></li><li><a href="global.html#modifyReadme">modifyReadme</a></li><li><a href="global.html#parfor">parfor</a></li><li><a href="global.html#rollupBabel">rollupBabel</a></li><li><a href="global.html#rollupCode">rollupCode</a></li><li><a href="global.html#rollupFile">rollupFile</a></li><li><a href="global.html#rollupFiles">rollupFiles</a></li><li><a href="global.html#rollupParfor">rollupParfor</a></li><li><a href="global.html#rollupVueToHtml">rollupVueToHtml</a></li><li><a href="global.html#rollupWorker">rollupWorker</a></li><li><a href="global.html#rollupWorkerCore">rollupWorkerCore</a></li><li><a href="global.html#setPks">setPks</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#addVersion">addVersion</a></li><li><a href="global.html#cleanFolder">cleanFolder</a></li><li><a href="global.html#extractHtml">extractHtml</a></li><li><a href="global.html#genDocsDist">genDocsDist</a></li><li><a href="global.html#genDocsExams">genDocsExams</a></li><li><a href="global.html#getPks">getPks</a></li><li><a href="global.html#getReadme">getReadme</a></li><li><a href="global.html#modifyReadme">modifyReadme</a></li><li><a href="global.html#parfor">parfor</a></li><li><a href="global.html#rollupBabel">rollupBabel</a></li><li><a href="global.html#rollupCode">rollupCode</a></li><li><a href="global.html#rollupFile">rollupFile</a></li><li><a href="global.html#rollupFiles">rollupFiles</a></li><li><a href="global.html#rollupNodePolyfills">rollupNodePolyfills</a></li><li><a href="global.html#rollupParfor">rollupParfor</a></li><li><a href="global.html#rollupVue">rollupVue</a></li><li><a href="global.html#rollupVueToHtml">rollupVueToHtml</a></li><li><a href="global.html#rollupWorker">rollupWorker</a></li><li><a href="global.html#rollupWorkerCore">rollupWorkerCore</a></li><li><a href="global.html#setPks">setPks</a></li></ul>
     
 </nav>
 
@@ -4377,13 +4377,14 @@ modifyReadme()</code></pre>
 ②require(非字面值)會被commonjs換成呼叫即拋錯之樁，未受守衛(不在try內)之呼叫即建置失敗；
 ③format非es時，原始碼(含被打包之相依)取用import.meta之url以外屬性(dirname、filename、resolve、main、env、glob等)須受守衛(typeof、??、?.、條件判斷)，否則建置失敗(rollup只模擬url，其餘換成undefined)；亦不得寫入import.meta、以別名或解構取出url以外屬性；
 ④format為umd或cjs時，產物內不得有與import.meta.url墊片同名之宣告(umd：__filename、location；cjs：函數內之__filename)，否則墊片綁到該宣告而載入即TDZ或得錯值；import.meta.url於umd、cjs為產物檔之URL(非原始碼位置)；
-⑤format非es、system時，入口不得同時有default匯出與具名匯出(含export *)，否則產物之module.exports(iife之全域、amd之模組值)成為{ default, ...具名 }而非default本身(require()與<script>用法即壞)；入口只留default(具名者移至另一模組或掛在default上)，只有default或只有具名者照常。</p></li></ul></dd>
+⑤format非es、system時，入口不得同時有default匯出與具名匯出(含export *)，否則產物之module.exports(iife之全域、amd之模組值)成為{ default, ...具名 }而非default本身(require()與<script>用法即壞)；入口只留default(具名者移至另一模組或掛在default上)，只有default或只有具名者照常。</p>
+<p>產物(含.map)不含建置機之完整路徑，且同一原始碼於不同資料夾建置之vue產物相同：vue之樣式不附source map(無sourceURL、sourceMappingURL)，scopeId由元件檔名與編譯後之模板、樣式決定，<style module>之類名為「元件檔名-類名-雜湊」；bNodePolyfill時相依套件之__dirname、__filename為相對於cwd之路徑(如'/node_modules/xxx')；.map之sources無法以相對路徑表示(跨磁碟機)時只留檔名。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="rollupFile.mjs.html">rollupFile.mjs</a>, <a href="rollupFile.mjs.html#line60">line 60</a>
+        <a href="rollupFile.mjs.html">rollupFile.mjs</a>, <a href="rollupFile.mjs.html#line62">line 62</a>
     </li></ul></dd>
     
 
@@ -6333,6 +6334,114 @@ modifyReadme()</code></pre>
 
     
 
+    <h4 class="name" id="rollupNodePolyfills"><span class="type-signature"></span>rollupNodePolyfills<span class="signature">()</span><span class="type-signature"> &rarr; {Object}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>以rollup-plugin-node-polyfills提供node內建模組之瀏覽器端實作, 產物不含建置機之路徑</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="rollupNodePolyfills.mjs.html">rollupNodePolyfills.mjs</a>, <a href="rollupNodePolyfills.mjs.html#line23">line 23</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳rollup外掛物件</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Object</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="rollupParfor"><span class="type-signature type-signature-async">(async) </span>rollupParfor<span class="signature">(opt)</span><span class="type-signature"></span></h4>
 
     
@@ -7315,6 +7424,114 @@ modifyReadme()</code></pre>
 
 
 
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="rollupVue"><span class="type-signature"></span>rollupVue<span class="signature">()</span><span class="type-signature"> &rarr; {Object}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>以rollup-plugin-vue轉譯vue2單檔元件之rollup外掛, 產物不含建置機之路徑且與建置資料夾無關</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="rollupVue.mjs.html">rollupVue.mjs</a>, <a href="rollupVue.mjs.html#line57">line 57</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳rollup外掛物件</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Object</span>
+
+
+
+    </dd>
+</dl>
+
+    
 
 
 
@@ -10066,7 +10283,7 @@ modifyReadme()</code></pre>
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 08 2026 19:39:07 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 17 2026 07:06:05 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

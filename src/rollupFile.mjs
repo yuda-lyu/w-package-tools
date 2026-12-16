@@ -3,7 +3,7 @@ import path from 'path'
 import _ from 'lodash-es'
 import w from './wsemip.umd.js'
 import { rollup } from 'rollup'
-import vue from 'rollup-plugin-vue' //5.1.9為轉譯vue2, 6.0.0為轉譯vue3
+import rollupVue from './rollupVue.mjs' //包裝rollup-plugin-vue使產物不含建置機路徑, 帳本R30
 import commonjs from '@rollup/plugin-commonjs'
 import json from '@rollup/plugin-json'
 import resolve from '@rollup/plugin-node-resolve'
@@ -11,7 +11,7 @@ import replace from '@rollup/plugin-replace'
 import postcss from 'rollup-plugin-postcss'
 // import babelForVue2 from 'rollup-plugin-babel' //才能轉譯vue2含async語法的組件
 import terser from '@rollup/plugin-terser'
-import nodePolyfills from 'rollup-plugin-node-polyfills'
+import rollupNodePolyfills from './rollupNodePolyfills.mjs' //包裝rollup-plugin-node-polyfills使__dirname不含建置機路徑, 帳本R30
 import presetEnv from '@babel/preset-env'
 import pluginTransformRuntime from '@babel/plugin-transform-runtime'
 import rollupBabel from './rollupBabel.mjs' //取代@rollup/plugin-babel(其peer至7.1.0仍為@babel/core ^7), 帳本R25
@@ -33,6 +33,8 @@ import { rejectWpt, readOptReplace, KEY_NODE_ENV, MSG_INVALID_REPLACE } from './
  * ③format非es時，原始碼(含被打包之相依)取用import.meta之url以外屬性(dirname、filename、resolve、main、env、glob等)須受守衛(typeof、??、?.、條件判斷)，否則建置失敗(rollup只模擬url，其餘換成undefined)；亦不得寫入import.meta、以別名或解構取出url以外屬性；
  * ④format為umd或cjs時，產物內不得有與import.meta.url墊片同名之宣告(umd：__filename、location；cjs：函數內之__filename)，否則墊片綁到該宣告而載入即TDZ或得錯值；import.meta.url於umd、cjs為產物檔之URL(非原始碼位置)；
  * ⑤format非es、system時，入口不得同時有default匯出與具名匯出(含export *)，否則產物之module.exports(iife之全域、amd之模組值)成為{ default, ...具名 }而非default本身(require()與<script>用法即壞)；入口只留default(具名者移至另一模組或掛在default上)，只有default或只有具名者照常。
+ *
+ * 產物(含.map)不含建置機之完整路徑，且同一原始碼於不同資料夾建置之vue產物相同：vue之樣式不附source map(無sourceURL、sourceMappingURL)，scopeId由元件檔名與編譯後之模板、樣式決定，<style module>之類名為「元件檔名-類名-雜湊」；bNodePolyfill時相依套件之__dirname、__filename為相對於cwd之路徑(如'/node_modules/xxx')；.map之sources無法以相對路徑表示(跨磁碟機)時只留檔名。
  *
  * @param {Object} opt 輸入設定物件
  * @param {String} opt.fn 輸入原始碼檔案名稱字串，檔案需含副檔名，不含所在資料夾
@@ -282,14 +284,14 @@ async function rollupFileCore(opt = {}, internal = {}) {
     }))
 
     if (extIn === 'vue') {
-        plugins.push(vue())
+        plugins.push(rollupVue())
     }
 
     plugins.push(commonjs())
 
     if (runin === 'browser' && bNodePolyfill) {
         //要放在commonjs之後否則無法處理require語法
-        plugins.push(nodePolyfills())
+        plugins.push(rollupNodePolyfills())
     }
 
     if (true) {
@@ -440,6 +442,7 @@ async function rollupFileCore(opt = {}, internal = {}) {
         inlineDynamicImports: true, //有些套件例如pyodide內會使用動態加載技術, 故得使用inlineDynamicImports
         sourcemap: bReturnCode ? false : bSourcemap, //回傳程式碼模式不產生sourcemap: 無檔可指, 產出則回傳碼末行指向不存在之檔案(帳本R14)
         sourcemapExcludeSources: true,
+        sourcemapPathTransform: (source) => path.isAbsolute(source) ? path.basename(source) : source, //來源與輸出分屬不同根(跨磁碟機)時rollup只能給完整路徑, 改只留檔名, 帳本R30
     }
 
     //bundle

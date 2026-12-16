@@ -35,6 +35,8 @@
 | R16/R17 建置期錯誤碼 | `git grep -n -o -E "fail\('[A-Z_]+'" -- src/buildCheck.mjs` | 12 處(2026-12-08 wp1018 起;原 11):WPT_MIXED_EXPORTS(R29)、UNRESOLVED_IMPORT、WPT_BUILTIN_UNAVAILABLE、WPT_DYNAMIC_REQUIRE、WPT_WORKER_EXTERNAL ×2、WPT_CHECK_PARSE ×2、WPT_IMPORT_META_PROP、WPT_WORKER_IMPORT_META、WPT_IMPORT_META_SHIM_UNKNOWN、WPT_IMPORT_META_SHIM(以指令輸出為準);新增檢查一律經 `fail` |
 | R29 匯出形狀 | `npx mocha --no-parallel test/unit-mixedExports.test.mjs --timeout 180000` | 14 passing(約 12 秒;2026-12-08 wp1018;修前版 9 紅,餘 5 案為行為保持) |
 | R29 判定單一站點 | `git grep -n --untracked -E "WPT_MIXED_EXPORTS\|chunk\.exports" -- src ':!src/*.umd.js'` | 程式行只有 `src/buildCheck.mjs` 之 `genBuildCheck` 內 3 行(`if` 條件、具名清單、`fail('WPT_MIXED_EXPORTS', …)`);其餘命中為註解(R12 之匯出檢查用 `rollupFileCore` 交回之 exports,判的是「有無預設匯出」,非本規則)。他處另寫匯出形狀之混用判定即分歧 |
+| R30 vue 與 node polyfill 之外掛只經包裝取用 | `git grep -n --untracked -E "from 'rollup-plugin-vue'\|from 'rollup-plugin-node-polyfills'\|sourcemapPathTransform" -- src ':!src/*.umd.js'` | 3 行:`src/rollupVue.mjs` 之 `rollup-plugin-vue` import、`src/rollupNodePolyfills.mjs` 之 `rollup-plugin-node-polyfills` import、`src/rollupFile.mjs` 之 `sourcemapPathTransform`。他處直接 import 此二外掛即繞過本規則 |
+| R30 建置產物不含建置機路徑 | `npx mocha --no-parallel test/unit-buildPath.test.mjs --timeout 180000` | 16 passing(約 12 秒;2026-12-17 pt1277,Windows;POSIX 略過跨根 1 案)。修前版 8 紅,餘 8 案為偵測器自檢與行為保持(同批元件之 scopeId 對應、外部樣式與外部模板兩元件之 scopeId 相異、render 與 functional 元件、模板提示、node 內建模組 polyfill、`.map` 相對路徑) |
 | R16 log 掛鉤只用 onwarn | `git grep -n -E "onLog\|onwarn:" -- src` | `onwarn:` 1 處(`src/rollupFile.mjs` inputOptions),`onLog` 0 處(2026-11-11 pt395 起依 rollup ^4.67.4,onLog 可用但不並用;原因 rollup 3.20.2 無此選項之舊限制已不適用)。出現第二個 log 掛鉤即須重驗 `UNRESOLVED_IMPORT` 之記錄 |
 | R18 清空單一擁有者 | `git grep -n -E "fsCleanFolder\(\|cleanFolderStrict\(" -- src ':!src/*.umd.js'` | `w.fsCleanFolder` 只在 `src/buildCheck.mjs` 之 `cleanFolderStrict` 內;`cleanFolderStrict(` 呼叫 2 處(`src/cleanFolder.mjs`、`src/rollupFiles.mjs`)。他處直呼 fsCleanFolder 即繞過拋錯與重試 |
 | R18 清空 | `npx mocha --no-parallel test/unit-cleanFolder.test.mjs --timeout 180000` | 56 passing(2026-11-30 pt737c;Windows。POSIX 略過被占用 1 條與掛載點型連結 15 條) |
@@ -605,6 +607,34 @@
 - **已知限制**:CommonJS 原始碼之入口(含 `module.exports = fn` 後掛屬性、`exports.default` 併具名而無 `__esModule`)經 commonjs 外掛後匯出只有 `default`,產物形狀由該外掛決定,本規則不涉。`.json` 入口之頂層鍵中屬合法識別子者(保留字與含 `-` 等字元者除外)各為具名匯出,併 default 即混用而擋(非 es、system),無此類鍵者照常;要以 umd 發布 JSON 者以一個 `.mjs` 入口 `export default` 之。以字串命名且以 `*` 起首之匯出(`export { x as '*foo' }`)照擋,惟訊息會把它標成 `* from`。rollup 自身先行拒絕之入口(如 cjs 之 top-level await)回 rollup 之錯誤碼,不是本代碼。
 - **測試**:`test/unit-mixedExports.test.mjs`(14 案)。`test/unit-buildCheck.test.mjs` 之「具名匯出 `__filename`」夾具改為只有具名匯出(原併 default,於 umd 即被本規則擋)。
 
+### R30 建置產物不得含建置機路徑,且同一原始碼於不同資料夾建置之產物相同
+
+(2026-12-17 排程第 1277 項 pt1277 新增。需求出處:外部審計:vue 建置之產物(樣式之 inline source map、`<style>` 內之 sourceURL)含建置機之完整路徑,scopeId 隨建置資料夾而異。)
+
+- **規則**:經 `rollupFile` 之建置,其產物(含 `.map`)不含建置機之完整路徑(任何寫法,含去磁碟代號者);同一原始碼、同一建置參數、同一版相依,於兩個不同絕對路徑之專案資料夾建置,vue 與 polyfill 之產物逐位元組相同。
+- **作法與理由**:
+  - ① vue(`src/rollupVue.mjs`):rollup-plugin-vue 5.1.9 預設(非 production)之 scopeId 為 hash(完整路徑+原始碼);樣式 map 之 sources 為完整路徑並含整份 sfc 原始碼而嵌入產物;`<style module>` 類名以相對 cwd 之資料夾組成(跨磁碟機即完整路徑)。以外掛正式選項處理:`beforeAssemble` 移除樣式 map、scopeId 改為 sha256(檔名、原始碼、編譯後之模板與樣式〔不含舊 id〕);`style.postcssModulesOptions.generateScopedName` 改為「檔名-類名-雜湊」。檔名與原始碼由包住 `transform` 之 `AsyncLocalStorage` 帶入(多檔並行轉譯各自獨立)。script 之 `needMap` 保留,產物 `.map` 之 sources 不變(壓縮產物只有 mappings 隨內容改變)。
+  - **scopeId 不可只取檔名+原始碼**(該外掛 production 時之取法):`<style src>`、`<template src>` 之內容不在原始碼內,兩元件 sfc 逐字相同時同 id,樣式注入器依 id 去重,後者之樣式不被注入。
+  - ② bNodePolyfill(`src/rollupNodePolyfills.mjs`):原外掛以 baseDir '/' 算 `__dirname`、`__filename`,得建置機路徑(去磁碟代號、反斜線未跳脫而值毀損),其虛擬模組 id 為隨機字串並寫入 `.map` 之 sources。改為相對 cwd 之 posix 路徑(`JSON.stringify` 跳脫)、id 由相對路徑決定、不入 sources;`__filename` 沿用原外掛行為(值同 `__dirname`)。
+  - ③ `.map` 之 sources(`src/rollupFile.mjs` 之 `sourcemapPathTransform`):來源與輸出分屬不同根(跨磁碟機)時 rollup 只能給完整路徑,改只留檔名;相對路徑者原樣。
+- **站點全集**(產生產物之路徑皆經 `rollupFileCore`;`rollupFiles`、`rollupVueToHtml` 經 `rollupFile`):
+
+| 產物來源 | 狀態 | 判準/證據 |
+|---|---|---|
+| `.vue`(含 `rollupVueToHtml` 之 app.umd.js) | 已套① | `test/unit-buildPath.test.mjs` |
+| bNodePolyfill 之 `__dirname`、`__filename` | 已套② | 同上 |
+| 各產物 `.map` 之 sources | 已套③ | 同根時本即相對;跨根之案見同上 |
+| `.js`、`.mjs`、`.json` 之一般打包 | 未套(本即無路徑) | `.map` 為相對路徑、模組 id 不寫入程式;兩資料夾建置之探測逐位元組相同(pt1277) |
+| `.css`、`.module.css`(rollup-plugin-postcss 之 inject) | 未套(本即無路徑) | 類名不隨資料夾;探測逐位元組相同;不附樣式 map |
+| commonjs 之動態 require 樁 | 未套(本即無路徑) | 訊息不含路徑(未提供 `dynamicRequireTargets`,故無虛擬資料夾) |
+| worker、parfor(`rollupWorker`、`rollupParfor`、`rollupWorkerCore`) | 未套(本即無路徑) | 兩資料夾建置之探測逐位元組相同;inner 以 base64 內嵌之碼亦出自上列打包 |
+| `rollupCode` | 未套(非路徑) | 不含路徑;`bMinify: false` 時隨機之暫存檔名成為變數名,產物不可重現(四之二) |
+| `rollupVueToHtml` 之 html | 未套(非路徑) | `?${Date.now()}` 快取版號使 html 逐次不同;不含路徑 |
+
+- **盤點指令**:見頂部表 R30 兩列。改打包外掛或其版本時重跑本表之測試。
+- **測試**:`test/unit-buildPath.test.mjs`(16 案;以子程序於兩個不同名稱、層數之專案資料夾建置後比對,洩漏偵測器另有自檢)。
+- **不在本規則內**:原始碼換行(CRLF、LF)不同之兩份 checkout 屬不同原始碼;原始碼與 `opt.replace` 之值自行寫入之路徑字面值照原樣進產物。
+
 ## 二、已確立的單一擁有者
 
 | 決定 | 擁有者 | 備註 |
@@ -631,6 +661,8 @@
 | rollup chunk 資訊之取得 | `rollupFileCore`(內部函數) | 不經公開 opt 交出 |
 | 回傳程式碼模式之產出 | `rollupFileCore` 之 `bundle.generate` | 不寫檔;多項即 reject |
 | 建置期檢查(引用、import.meta、worker inner、入口匯出形狀 R29) | `src/buildCheck.mjs` 之 `genBuildCheck`(onwarn 記錄、外掛於 renderChunk 依產物判定) | 新增可依產物判定之建置期錯誤一律在此,以 `this.error` 拋 RollupError 並給 pluginCode;依本套件之 rollup ^4.67.4 之外掛 API(2026-11-11 pt395 前為「只用 3.20 起即有之 API」) |
+| vue 單檔元件之轉譯(R30) | `src/rollupVue.mjs` 之 `rollupVue` | 內部用;`rollupFile` 只呼叫它,不直接 `vue()` |
+| Node 內建模組之 polyfill(R30) | `src/rollupNodePolyfills.mjs` 之 `rollupNodePolyfills` | 內部用;`rollupFile` 只呼叫它,不直接 `nodePolyfills()` |
 | 清空資料夾 | `src/buildCheck.mjs` 之 `cleanFolderStrict` | cleanFolder 與 rollupFiles 皆經它;不得再直呼 `w.fsCleanFolder` |
 | 瀏覽器 blob URL 之釋放 | outer `revokeUrlBlob`(nodejs 為空函數)＋inner 開頭自行 revoke | emitFatal、terminate 皆經它 |
 | 產製 API 之暫存檔清理 | `src/wptCommon.mjs` 之 `rmTempFile`(R20),由各 API 之 finally 呼叫 | 不得 catch 主錯誤;失敗只留一行警告,不印 Error 物件、不拋 |
@@ -665,6 +697,7 @@
 | 產製 API 錯誤回報(R9) | 七個產製 API 失敗皆 reject;iife × nodejs/both reject | 缺漏模組以**相對路徑**引用;暫存資料夾 `test/_tmp/buildError`、`test/_tmp/buildIife`;攔截 console 斷言無 ENOENT;斷言 cwd 無 temp-* 殘留 | `test/unit-buildError.test.mjs` |
 | 引用類建置期檢查(R16) | 裸名/子路徑/動態/不存在之 `node:` × 入口(rollupFile、rollupFiles、rollupCode、rollupWorkerCore、rollupWorker);內建豁免;external 全名/RegExp;tree-shaking 移除與受守衛之選用相依不擋;iife、瀏覽器+bNodePolyfill 之內建;動態 require 樁(未受守衛 reject、try 內只警告、typeof 不計);瀏覽器 inner 之外部引用與 free require | 每案先刪目標後建置,失敗時斷言 `exists === false`;錯誤碼以 `e.pluginCode \|\| e.code` 斷言;resolve 者載入產物呼叫斷言值(端到端);fixture 與假套件(`node_modules/fakelib-se`,sideEffects:false)落 `test/_tmp/buildCheck/`;產物名須為合法識別子(iife 之全域名) | `test/unit-buildCheck.test.mjs` |
 | import.meta 類建置期檢查(R17) | 頂層各宣告形式(rollup 4 改名者照常、`location` reject)、跨模組、頂層區塊/for/箭頭參數、函數參數(含 `location`)、區域、catch 參數 × umd/cjs;genBuildCheck 同輸入只改輸出綁定之對照;被打包 commonjs 相依之頂層 var;非 url 屬性未受守衛、別名、解構、計算屬性、寫入 × umd/cjs/iife;對照(cjs 頂層、只 `__dirname`、改名、document/URL、未使用之宣告、class static block、受守衛、死碼);worker inner(url reject、只判斷存在之守衛照常) | resolve 者載入產物斷言取得之位置為產物所在資料夾或 `pathToFileURL(產物)`;class static block 一格守 eslint-scope 版本(5.1.1 會誤判) | `test/unit-buildCheck.test.mjs` |
+| 產物不含建置機路徑、可重現(R30;2026-12-17 pt1277) | 兩個名稱與層數皆異之專案資料夾各建 9 列(vue 之 umd 壓縮與否、es、`<style module>`、同名元件、外部樣式元件、bNodePolyfill):產物與 `.map` 不含建置機路徑之任何寫法(斜線、反斜線、跳脫、去磁碟代號、任何磁碟代號起頭);兩夾逐位元組相同;scoped 選擇器＝元件與子元件之 `_scopeId`(以假 `document` 載入 umd 並建立元件)、跨資料夾相同;同名異碼、sfc 同而外部樣式異者 id 相異且樣式皆注入;類名與 `$style` 一致;`__dirname` 為相對路徑、虛擬模組不入 sources;ssr 之 render 碼 id 一致;跨根之 sources 只留檔名(win32) | 子程序以專案夾為 cwd 建置(不在 mocha 行程內 chdir);偵測器以正例自檢後才採信空結果;夾具落 `test/_tmp/buildPath/` 由 `after` 刪除 | `test/unit-buildPath.test.mjs` |
 | 匯出形狀類建置期檢查(R29) | 混用 6 形(`export const`、`as default`、`export *` 本地與外部、`export * as`、轉出 default)× umd/cjs/iife × 寫檔(不產出)與回傳模式;訊息之入口名、具名清單(不含 default)、format、改法;bMinify、amd、commonjs;`.vue` 混用;es/esm 照常且匯出可用;只有 default/只有具名/只有 `export *`/無匯出/CommonJS 照常且形狀如原;`.vue` 只有 default 與無 `<script>` 照常(轉譯器之 `export *` 虛擬模組不算具名);`rollupFiles`、`rollupCode`;worker inner 除外且產物可用 | 夾具寫於 `test/_tmp/mixedExports/`,`after` 清除;回傳程式碼以 `vm` 模擬 CommonJS 與 iife 載入比形狀;錯誤碼以 `e.pluginCode \|\| e.code` 斷言 | `test/unit-mixedExports.test.mjs` |
 | 拒絕值形狀(R19) | 27 個字串拒絕站點(＋間接站點 29)逐站改為帶碼 Error(`instanceof Error`、`code`、訊息與原字串逐字相同、堆疊含呼叫處框);`cleanFolderStrict` 訊息格式(絕對路徑、code、syscall、attempts,不含 Node 之 `message`)與 Windows 非 ASCII 路徑下不含亂碼;靜態守門(`src` 無字串 reject/throw) | 站點 4(不可達)以 `src` 副本注入使 `generate` 多回一項;站點 26 以注入 `vm.Script`;站點 27 以新產製之 parfor 產物呼叫;訊息以逐字相等斷言(w-pksupdate 固定字串清單依賴);亂碼路徑以子程序 cwd 占用製造(Windows;POSIX 以假 `w` 斷言格式);fixture 落 `test/_tmp/rejectShape/` 由測試自刪 | `test/unit-rejectShape.test.mjs` |
 | 暫存檔清理失敗之留痕(R20) | 三個 API × 清理持續失敗(一行警告/檔、含絕對路徑與 code、無亂碼訊息、無堆疊框、不印 Error 物件、建置結果不變)/暫時失敗重試後成功(無警告)/建置失敗兼清理失敗(reject 真因、警告照留) | 注入 `fs.rmSync` 於暫存檔路徑拋 EPERM(帶亂碼訊息)並還原於 finally;攔截 `console.log` 逐引數檢查型別;`mocha --no-parallel` 下不互相干擾 | `test/unit-tempCleanup.test.mjs` |
@@ -732,6 +765,7 @@
 
 | 日期 | 變更 | 可觀察差異 | 生效條件 |
 |---|---|---|---|
+| 2026-12-17 排程第 1277 項 pt1277(`package.json` 為 1.1.40 時,未提交) | R30:vue 樣式不附 source map;scopeId 改由元件檔名與內容決定;`<style module>` 類名改為「檔名-類名-雜湊」;bNodePolyfill 之 `__dirname`、`__filename` 改為相對 cwd 之路徑;跨磁碟機時 `.map` 之 sources 只留檔名 | vue 產物之 `data-v-*` 值全部改一次、樣式注入之 `<style>` 不再有 sourceURL 與 sourceMappingURL 註解(開發者工具不再把 CSS 對回 `.vue`);JS 之 `.map` 之 sources 不變(壓縮產物只有 mappings 改變);寫死舊 `data-v-*` 或舊類名者須跟改;非 vue、未開 bNodePolyfill 之產物不變(README〈Breaking changes〉) | 各套件升級本套件後重建時 |
 | 2026-12-08 排程第 1018 項 wp1018(1.1.39 之後,未發布) | R29:非 `es`、`system` 格式之入口同時有 default 與具名匯出即建置失敗(`WPT_MIXED_EXPORTS`) | 原本只印 rollup 之 `MIXED_EXPORTS` 警告、產出 `module.exports` 為 `{ default, ...具名 }` 之產物,今 reject 且不產出(`rollupFiles` 之目標資料夾已於開頭清空,失敗時其內只有先前檔案之產物);只有 default、只有具名、es 格式、worker inner 之產物不變。依該物件形狀(`require(x).default`、`require(x).具名`)取用之使用端,於該套件依本規則改入口並重建後須跟改 | 各套件升級本套件後重建時 |
 | 2026-12-02(pt808,未發布、未改版) | R27:`rollupFile`、`rollupFiles`、`rollupCode` 新增 `opt.replace`(新增選項,非破壞:未給時產物逐位元組相同);`@rollup/plugin-replace` 之替換表改以外掛之 `values` 選項傳入(未給時與原頂層寫法等價);`rollupParfor` 之末段 `rollupFile` 明給 `replace: null`(不轉傳) | 給了無效之 `opt.replace`(非一般物件、空鍵、`__proto__`、與內建同鍵、值非字串、讀取拋錯)reject `WPT_INVALID_REPLACE`,先於建立 `fdTar`、清空 `fdTar`、寫暫存檔;原本帶此鍵之呼叫(此鍵曾被忽略)若其值無效,今 reject | 呼叫端之 opt 帶 `replace` 鍵時;其餘不變 |
 | 2026-11-30(pt737、pt737b) | R26:`isInside` 改分段判定;R18:清空目標為掛載點型目錄連結即拒(含指向同一上層內他項者,pt737b) | `..` 起首之子項判為在內:`genDocsDist` 對其重疊即拋、`genDocsExams` 之目標重疊即拋／`opt.files` 接受／dist 引用改寫／`fdTarDist` 內不改寫;清空掛載點型目錄連結,或實際路徑取不到、補判時上層列舉失敗之目標拋 `WPT_CLEAN_FOLDER`(README〈Breaking changes〉) | 升級本套件即生效 |
