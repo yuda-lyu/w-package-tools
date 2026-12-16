@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    
+    <meta charset="utf-8">
+    <title>rollupVue.mjs - Documentation</title>
+    
+    
+    <script src="scripts/prettify/prettify.js"></script>
+    <script src="scripts/prettify/lang-css.js"></script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc.css">
+    <script src="scripts/nav.js" defer></script>
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body>
+
+<input type="checkbox" id="nav-trigger" class="nav-trigger" />
+<label for="nav-trigger" class="navicon-button x">
+  <div class="navicon"></div>
+</label>
+
+<label for="nav-trigger" class="overlay"></label>
+
+<nav >
+    
+    
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#addVersion">addVersion</a></li><li><a href="global.html#cleanFolder">cleanFolder</a></li><li><a href="global.html#extractHtml">extractHtml</a></li><li><a href="global.html#genDocsDist">genDocsDist</a></li><li><a href="global.html#genDocsExams">genDocsExams</a></li><li><a href="global.html#getPks">getPks</a></li><li><a href="global.html#getReadme">getReadme</a></li><li><a href="global.html#modifyReadme">modifyReadme</a></li><li><a href="global.html#parfor">parfor</a></li><li><a href="global.html#rollupBabel">rollupBabel</a></li><li><a href="global.html#rollupCode">rollupCode</a></li><li><a href="global.html#rollupFile">rollupFile</a></li><li><a href="global.html#rollupFiles">rollupFiles</a></li><li><a href="global.html#rollupNodePolyfills">rollupNodePolyfills</a></li><li><a href="global.html#rollupParfor">rollupParfor</a></li><li><a href="global.html#rollupVue">rollupVue</a></li><li><a href="global.html#rollupVueToHtml">rollupVueToHtml</a></li><li><a href="global.html#rollupWorker">rollupWorker</a></li><li><a href="global.html#rollupWorkerCore">rollupWorkerCore</a></li><li><a href="global.html#setPks">setPks</a></li></ul>
+    
+</nav>
+
+<div id="main">
+    
+    <h1 class="page-title">rollupVue.mjs</h1>
+    
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>import path from 'path'
+import crypto from 'crypto'
+import { AsyncLocalStorage } from 'async_hooks'
+import vue from 'rollup-plugin-vue' //5.1.9為轉譯vue2, 6.0.0為轉譯vue3
+
+
+//rollupVue, rollup-plugin-vue之包裝: 產物不含建置機之路徑, 且同一原始碼於不同資料夾建置之產物相同(規則帳本R30)
+//why: rollup-plugin-vue 5.1.9之預設行為有三處取用檔案之完整路徑:
+//  ①非production時scopeId為hash(完整路徑+原始碼), 換資料夾即不同;
+//  ②樣式之source map以完整路徑為sources並含整份sfc原始碼, 非production時嵌入產物, 由樣式注入器寫成&lt;style>內之sourceURL與sourceMappingURL;
+//  ③&lt;style module>之類名以相對於cwd之資料夾路徑組成(分屬不同磁碟時即完整路徑)
+//作法只用外掛之正式選項(beforeAssemble、style.postcssModulesOptions), 不以字串取代改寫產出之整份程式碼
+
+
+function hashShort(c) {
+    return crypto.createHash('sha256').update(c).digest('hex').slice(0, 8)
+}
+
+
+//genModuleName, &lt;style module>之類名, 由元件檔名、類名與樣式原始內容組成, 不含資料夾
+function genModuleName(local, file, css) {
+    let base = path.basename(file).replace(/\.vue$/i, '')
+    return `${base}-${local}-${hashShort(`${base}\n${css}`)}`
+        .replace(/[^a-zA-Z0-9\-_\u00A0-\uFFFF]/g, '-') //同generic-names之字元規整
+        .replace(/^((-?[0-9])|--)/, '_$1')
+}
+
+
+//relocate, beforeAssemble掛鉤: 移除樣式map(②); scopeId改由內容決定(①), 已編譯之樣式與模板內之舊scopeId一併換掉
+//scopeId取自檔名、原始碼與編譯後之模板、樣式(不含舊id): 僅檔名與原始碼(外掛production時之取法)不足, &lt;style src>、&lt;template src>之內容不在原始碼內,
+//而樣式注入器依scopeId去重, 同id而樣式不同者其後者不會被注入
+function relocate(input, filename, source) {
+    let idOld = input.scopeId
+    let cut = (c) => c.split(idOld).join('')
+    let template = input.template
+    let idNew = 'data-v-' + hashShort(JSON.stringify([
+        path.basename(filename),
+        source,
+        template ? cut(template.code) : '',
+        input.styles.map((s) => [cut(s.code), s.media]),
+    ]))
+    let swap = (c) => c.split(idOld).join(idNew)
+    return {
+        ...input,
+        scopeId: idNew,
+        styles: input.styles.map((s) => ({ ...s, code: swap(s.code), map: undefined })),
+        template: template &amp;&amp; { ...template, code: swap(template.code) }, //ssr(VUE_ENV=server)之render碼內含scopeId
+    }
+}
+
+
+/**
+ * 以rollup-plugin-vue轉譯vue2單檔元件之rollup外掛, 產物不含建置機之路徑且與建置資料夾無關
+ *
+ * @returns {Object} 回傳rollup外掛物件
+ */
+function rollupVue() {
+    //beforeAssemble拿不到檔名與原始碼, 由transform經非同步脈絡帶入(多檔並行轉譯時各自獨立)
+    let store = new AsyncLocalStorage()
+    let plugin = vue({
+        beforeAssemble: (input) => {
+            let { filename, source } = store.getStore()
+            return relocate(input, filename, source)
+        },
+        style: {
+            postcssModulesOptions: {
+                generateScopedName: genModuleName,
+            },
+        },
+    })
+    return {
+        ...plugin,
+        transform(source, filename) {
+            return store.run({ source, filename }, () => plugin.transform.call(this, source, filename))
+        },
+    }
+}
+
+
+export default rollupVue
+</code></pre>
+        </article>
+    </section>
+
+
+
+
+    
+    
+</div>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 17 2026 07:06:05 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+</footer>
+
+<script>prettyPrint();</script>
+<script src="scripts/polyfill.js"></script>
+<script src="scripts/linenumber.js"></script>
+
+
+
+</body>
+</html>
