@@ -214,36 +214,27 @@ describe('rollupFile、rollupFiles、rollupCode之opt.replace(規則帳本R27)',
             assert.strict.ok(!code.includes('PT808_DEL'), '值為空字串者刪除該運算式')
         })
 
-        it('非一般物件之opt(類別實例, 原型上之replace)沿用既有讀法: rollupFile、rollupFiles、rollupCode皆套用', async function() {
+        it('非一般物件之opt(類別實例, 原型上之replace)一律拒絕(WPT_INVALID_OPT; 規則帳本R33), 不讀其replace: rollupFile、rollupFiles、rollupCode', async function() {
+            let nRead = 0
             class Opt {
                 constructor(o) {
                     Object.assign(this, o)
                 }
 
                 get replace() {
+                    nRead++
                     return REPLACE
                 }
             }
-            let c1 = await rollupFile(new Opt(base()))
-            assert.strict.ok(/["']A-VAL["']/.test(c1), 'rollupFile')
-            let rs = await rollupFiles(new Opt({ fns: ['other.mjs'], fdSrc, format: 'es', runin: 'nodejs', bMinify: false, bLog: false }))
-            assert.strict.ok(/["']A-VAL["']/.test(rs[0]), 'rollupFiles')
-            let c3 = await rollupCode(`export default process.env.PT808_A\n`, new Opt({ name: 'x', formatIn: 'mjs', formatOut: 'es', runin: 'nodejs', bMinify: false, bLog: false }))
-            assert.strict.ok(/["']A-VAL["']/.test(c3), 'rollupCode')
-        })
-
-        it('非一般物件之opt給了無效之replace亦reject(同一般物件)', async function() {
-            class Opt {
-                constructor(o) {
-                    Object.assign(this, o)
-                }
-
-                get replace() {
-                    return { [CANARY]: 1 }
-                }
+            let es = [
+                await rej(rollupFile(new Opt(base()))),
+                await rej(rollupFiles(new Opt({ fns: ['other.mjs'], fdSrc, format: 'es', runin: 'nodejs', bMinify: false, bLog: false }))),
+                await rej(rollupCode(`export default process.env.PT808_A\n`, new Opt({ name: 'x', formatIn: 'mjs', formatOut: 'es', runin: 'nodejs', bMinify: false, bLog: false }))),
+            ]
+            for (let e of es) {
+                assert.strict.deepStrictEqual([e.code, e.message], ['WPT_INVALID_OPT', 'invalid opt: must be a readable object'])
             }
-            let e = await rej(rollupFile(new Opt(base())))
-            assert.strict.strictEqual(e.message, MSG)
+            assert.strict.deepStrictEqual(nRead, 0)
         })
 
     })

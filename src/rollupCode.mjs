@@ -2,7 +2,7 @@ import fs from 'fs'
 import _ from 'lodash-es'
 import w from './wsemip.umd.js'
 import rollupFile from './rollupFile.mjs'
-import { rejectWpt, rmTempFile, readOptReplace, MSG_INVALID_REPLACE } from './wptCommon.mjs'
+import { rejectWpt, rmTempFile, msgOptPath, snapOpt, readOptReplace, MSG_INVALID_REPLACE } from './wptCommon.mjs'
 
 
 /**
@@ -29,10 +29,22 @@ import { rejectWpt, rmTempFile, readOptReplace, MSG_INVALID_REPLACE } from './wp
  */
 async function rollupCode(codeSrc, opt = {}) {
 
+    //codeSrc, 可為空字串; 型別不符者先於寫入暫存檔拒絕(Node之原生錯誤會含傳入之值)
+    if (typeof codeSrc !== 'string') {
+        return rejectWpt('WPT_INVALID_CODESRC', 'invalid codeSrc: must be a string')
+    }
+
+    //snapOpt, opt之檢測與快照(帳本R33), 其後只用快照
+    let so = snapOpt(opt)
+    if (!so.ok) {
+        return rejectWpt('WPT_INVALID_OPT', so.msg)
+    }
+    opt = so.opt
+
     //name
     let name = _.get(opt, 'name', null)
     if (!w.isestr(name)) {
-        return rejectWpt('WPT_INVALID_NAME', 'invalid opt.name')
+        return rejectWpt('WPT_INVALID_NAME', msgOptPath('name'))
     }
 
     //formatIn
@@ -125,7 +137,7 @@ async function rollupCode(codeSrc, opt = {}) {
     //o, 沿用設定但另建物件, 不改寫呼叫端之opt
     let o = {
         ...opt,
-        fdTar: '', //不給輸出資料夾則為回傳程式碼
+        fdTar: null, //未給輸出資料夾則為回傳程式碼(空字串為無效)
         fpSrc, //直接給含隨機字串檔名
         hookNameDist: () => {
             return name //直接給模組名
@@ -145,7 +157,7 @@ async function rollupCode(codeSrc, opt = {}) {
         bLog,
     }
     if (rep.given) {
-        o.replace = rep.values //檢測當下之快照: 展開不含繼承者(非一般物件之opt)且存取器會再讀一次, 以快照覆蓋
+        o.replace = rep.values //檢測當下之快照(opt之快照只及於鍵, 不及於replace內之值)
     }
 
     //rollupFile

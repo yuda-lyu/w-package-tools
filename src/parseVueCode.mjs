@@ -30,7 +30,7 @@ function parseVueCode(h) {
     let m2
 
     //強制正規化為CRLF, 因內部是用split('\r\n')切行, 若原檔為LF則整份被視為單行,
-    //導致tmp與data,mounted,computed,methods,action全部解析為空, 且因正則有用[\s\S]跨行而不拋錯, 靜默產出空殼範例頁
+    //導致tmp與data,mounted,computed,methods全部解析為空, 且因正則有用[\s\S]跨行而不拋錯, 靜默產出空殼範例頁
     //先轉LF再轉CRLF, 避免直接轉換使原有CRLF變成'\r\r\n'
     h = h.replace(/\r\n/g, '\n').replace(/\n/g, '\r\n')
 
@@ -38,7 +38,7 @@ function parseVueCode(h) {
     let ss = h.split('\r\n')
 
     //tmp
-    r = `<template>[\\s\\S]+<\/template>`
+    r = `<template>[\\s\\S]+</template>`
     reg = new RegExp(r, 'g')
     let tmp = h.match(reg)[0]
     let s = tmp.split('\r\n')
@@ -105,21 +105,7 @@ function parseVueCode(h) {
     }
     // console.log('methods', methods)
 
-    //action
-    m1 = `            'actions':`
-    m2 = '            ]'
-    let action = getBlock(ss, m1, m2)
-    if (!action) {
-        action = '[]'
-    }
-    else {
-        if (w.strright(action, 1) === ',') {
-            action = w.strdelright(action, 1)
-        }
-    }
-    // console.log('action', action)
-
-    return { tmp, data, mounted, computed, methods, action, }
+    return { tmp, data, mounted, computed, methods, }
 }
 
 

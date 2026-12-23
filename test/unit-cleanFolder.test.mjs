@@ -7,6 +7,7 @@ import cleanFolder from '../src/cleanFolder.mjs'
 import rollupFiles from '../src/rollupFiles.mjs'
 import genDocsDist from '../src/genDocsDist.mjs'
 import * as bc from '../src/buildCheck.mjs'
+import w from '../src/wsemip.umd.js'
 import { makeMountLink, removeMountLink } from './tools/mountLink.mjs'
 
 
@@ -77,14 +78,22 @@ describe('清空資料夾失敗即錯誤(規則帳本R18)', function() {
     })
 
     it('cleanFolder: 拒絕清空根目錄、cwd與其上層、目標本身為連結(不清空也不動其內容)', function() {
+        //真實之根目錄與cwd只以替身記錄(拒絕條件失效時亦不動磁碟); cleanFolder之接線由下方沙箱各案驗
+        let calls = []
+        let wf = {
+            fsCleanFolder: (fd) => {
+                calls.push(fd)
+                return { success: 'ok' }
+            },
+        }
         let fdCwd = process.cwd()
         for (let target of [path.parse(fdCwd).root, '/', '.', '..', fdCwd]) {
-            let r = throwsOf(() => cleanFolder(target))
-            //R18: 由錯誤路徑算出根目錄或cwd時不得清空(rollupVueToHtml之tar無資料夾部分即得'/')
+            let r = throwsOf(() => bc.cleanFolderStrict(wf, target, { retries: 0 }))
+            //R18: 由錯誤路徑算出根目錄或cwd時不得清空
             assert.strict.deepStrictEqual(r.thrown, true, `target[${target}] 未拋錯`)
             assert.strict.ok(msgOf(r.e).includes('refuse to clean'), msgOf(r.e))
         }
-        assert.strict.ok(fs.existsSync('./package.json'), 'cwd內容不得被動')
+        assert.strict.deepStrictEqual(calls, [], '被拒絕者不得呼叫清空')
         let tgt = path.resolve(fdTmp, 'link-target')
         fs.mkdirSync(tgt)
         fs.writeFileSync(`${tgt}/keep.txt`, 'k')
@@ -95,6 +104,171 @@ describe('清空資料夾失敗即錯誤(規則帳本R18)', function() {
         assert.strict.deepStrictEqual(r.thrown, true)
         assert.strict.ok(msgOf(r.e).includes('symbolic link or junction'), msgOf(r.e))
         assert.strict.deepStrictEqual(fs.readdirSync(tgt), ['keep.txt'])
+    })
+
+    //ancestorForms: 以他種寫法指向工作目錄或其上層(於沙箱之子行程執行, 工作目錄為沙箱內之project), 回傳各寫法之路徑; 本機無法取得之寫法回空字串
+    let ancestorForms = {
+        '延伸長度路徑': ['win32', (up) => `\\\\?\\${up}`],
+        '裝置路徑': ['win32', (up) => `\\\\.\\${up}`],
+        '網路分享': ['win32', (up) => `\\\\localhost\\${up[0]}$\\${up.slice(3)}`],
+        '磁碟區GUID': ['win32', (up, { spawnSync }) => {
+            let vol = spawnSync('mountvol', [up.slice(0, 2), '/L'], { windowsHide: true, encoding: 'latin1' }).stdout.trim()
+            return vol.startsWith('\\\\?\\Volume{') ? vol + up.slice(3) : ''
+        }],
+        '8.3短名': ['win32', (up, { spawnSync, path }) => {
+            //只取末段之短名(純ASCII), 上層以相對路徑表示, 不受主控台編碼影響
+            let s = spawnSync('cmd', ['/d', '/c', 'for %I in ("..") do @echo %~snxI'], { windowsHide: true, windowsVerbatimArguments: true, encoding: 'latin1' }).stdout.trim()
+            return /~\d/.test(s) ? path.join('..', '..', s) : ''
+        }],
+        '大小寫不同': ['win32', (up, { path }) => path.join(path.dirname(up), path.basename(up).toUpperCase())],
+        '尾端分隔字元': ['', (up, { path }) => up + path.sep],
+        '經連結之路徑': ['', (up, { path }) => path.join('..', '..', 'link', path.basename(up))],
+    }
+    for (let [nm, [platform, mk]] of Object.entries(ancestorForms)) {
+        for (let at of ['上層', '工作目錄']) {
+            it(`cleanFolder: 以${nm}之寫法指向${at}即拒, 沙箱內任何一項皆未被刪(工作目錄之前後各有兄弟項)`, function() {
+                if (platform !== '' && platform !== process.platform) {
+                    this.skip()
+                }
+                let fd = path.resolve(fdTmp, 'sbx')
+                let up = path.resolve(fd, 'averylongfoldername')
+                let items = ['aaa.txt', 'bbb/x.txt', 'project/a.txt', 'project/src/b.txt', 'project/z.txt', 'zzz/y.txt', 'zzz.txt']
+                for (let n of items) {
+                    fs.mkdirSync(path.dirname(path.resolve(up, n)), { recursive: true })
+                    fs.writeFileSync(path.resolve(up, n), 'x')
+                }
+                fs.symlinkSync(fd, path.resolve(fd, 'link'), 'junction')
+                try {
+                    let fpRun = path.resolve(fd, 'run.mjs')
+                    //子行程自行確認工作目錄之上層確為沙箱, 才呼叫會清空資料夾之函數
+                    fs.writeFileSync(fpRun, `import fs from 'fs'
+import path from 'path'
+import { spawnSync } from 'child_process'
+import cleanFolder from ${JSON.stringify(new URL('../src/cleanFolder.mjs', import.meta.url).href)}
+let up = path.resolve('..')
+if (path.basename(up) !== 'averylongfoldername' || path.basename(path.dirname(up)) !== 'sbx') {
+    throw new Error('not in sandbox')
+}
+let p = (${mk.toString()})(up, { spawnSync, path })
+if (p !== '' && ${at === '工作目錄'}) {
+    p = p.endsWith(path.sep) ? p + 'project' + path.sep : path.join(p, 'project')
+}
+let r = { p, same: p !== '' && fs.statSync(p, { bigint: true }).ino === fs.statSync(${at === '工作目錄'} ? '.' : '..', { bigint: true }).ino }
+if (r.same) {
+    try {
+        cleanFolder(p)
+        r.code = 'ok'
+    }
+    catch (e) {
+        r.code = e.code
+        r.msg = e.message
+    }
+}
+process.stdout.write(JSON.stringify(r))
+`)
+                    let c = spawnSync(process.execPath, [fpRun], { cwd: path.resolve(up, 'project'), encoding: 'utf8', windowsHide: true })
+                    assert.strict.deepStrictEqual(c.status, 0, c.stderr)
+                    let r = JSON.parse(c.stdout)
+                    if (r.p === '' && (nm === '8.3短名' || nm === '磁碟區GUID')) {
+                        this.skip() //此磁碟未開短名或取不到磁碟區名
+                    }
+                    assert.strict.ok(r.same, `寫法未指向${at}: ${r.p}`)
+                    //R18: 不論何種寫法, 於刪除任何一項之前拒絕
+                    assert.strict.deepStrictEqual(items.filter((n) => !fs.existsSync(path.resolve(up, n))), [], '被刪之項目')
+                    assert.strict.deepStrictEqual(r.code, 'WPT_CLEAN_FOLDER')
+                    assert.strict.ok(r.msg.includes('refuse to clean the filesystem root, the current working directory or its ancestor'), r.msg)
+                }
+                finally {
+                    fs.rmSync(path.resolve(fd, 'link'))
+                }
+            })
+        }
+    }
+
+    it('cleanFolder: 工作目錄經連結進入時, 以實際位置指向其上層亦拒', function() {
+        let fd = path.resolve(fdTmp, 'sbx2')
+        for (let n of ['real/aaa.txt', 'real/project/a.txt', 'real/zzz.txt']) {
+            fs.mkdirSync(path.dirname(path.resolve(fd, n)), { recursive: true })
+            fs.writeFileSync(path.resolve(fd, n), 'x')
+        }
+        let lk = path.resolve(fd, 'link')
+        fs.symlinkSync(path.resolve(fd, 'real/project'), lk, 'junction')
+        try {
+            let code = `
+import cleanFolder from ${JSON.stringify(new URL('../src/cleanFolder.mjs', import.meta.url).href)}
+let r = { cwd: process.cwd() }
+try {
+    cleanFolder(${JSON.stringify(path.resolve(fd, 'real'))})
+}
+catch (e) {
+    r.code = e.code
+    r.msg = e.message
+}
+process.stdout.write(JSON.stringify(r))`
+            fs.writeFileSync(path.resolve(fd, 'run.mjs'), code)
+            let c = spawnSync(process.execPath, [path.resolve(fd, 'run.mjs')], { cwd: lk, encoding: 'utf8', windowsHide: true })
+            assert.strict.deepStrictEqual(c.status, 0, c.stderr)
+            let r = JSON.parse(c.stdout)
+            assert.strict.deepStrictEqual(['aaa.txt', 'project/a.txt', 'zzz.txt'].filter((n) => !fs.existsSync(path.resolve(fd, 'real', n))), [], '被刪之項目')
+            assert.strict.deepStrictEqual(r.code, 'WPT_CLEAN_FOLDER', JSON.stringify(r))
+            assert.strict.ok(r.msg.includes('refuse to clean'), r.msg)
+        }
+        finally {
+            fs.rmSync(lk)
+        }
+    })
+
+    it('cleanFolderStrict: 目標、工作目錄或其上層之識別(dev、ino)取不到即拒, 不呼叫清空; 目標不存在者照常; 識別以64位元整數比對', function() {
+        let fd = path.resolve(fdTmp, 'id-folder')
+        fs.mkdirSync(fd)
+        let real = fs.statSync
+        let run = (fn) => {
+            let n = 0
+            let wf = {
+                fsCleanFolder: () => {
+                    n++
+                    return { success: 'ok' }
+                },
+            }
+            fs.statSync = (p, o) => fn(p, o) ?? real.call(fs, p, o)
+            let r
+            try {
+                r = throwsOf(() => bc.cleanFolderStrict(wf, fd, { retries: 0 }))
+            }
+            finally {
+                fs.statSync = real
+            }
+            return { ...r, n }
+        }
+        let err = Object.assign(new Error('EPERM: injected'), { code: 'EPERM', syscall: 'stat' })
+        for (let at of [fd, process.cwd(), path.dirname(process.cwd()), path.parse(process.cwd()).root]) {
+            let r = run((p) => {
+                if (p === at) {
+                    throw err
+                }
+            })
+            assert.strict.deepStrictEqual([r.thrown && r.e.code, r.thrown && r.e.message, r.thrown && r.e.cause === err, r.n], ['WPT_CLEAN_FOLDER', `can not clean folder[${fd}]: code[EPERM] syscall[stat]`, true, 0], at)
+        }
+        for (let code of ['ENOENT', 'ENOTDIR']) {
+            let r1 = run((p) => {
+                if (p === fd) {
+                    throw Object.assign(new Error(`${code}: injected`), { code, syscall: 'stat' })
+                }
+            })
+            assert.strict.deepStrictEqual([r1.thrown, r1.n], [false, 1], r1.e && msgOf(r1.e))
+        }
+        //識別相鄰而超過2的53次方者(以一般數字表示時相等)不得誤判為同一資料夾; 只有ino相同而dev不同者亦非同一
+        let idOf = (dev, ino) => (p, o) => {
+            if (p !== fd && p !== process.cwd()) {
+                return undefined
+            }
+            let v = p === fd ? { dev: 7n, ino: 2n ** 60n } : { dev, ino }
+            return o && o.bigint ? v : { dev: Number(v.dev), ino: Number(v.ino) }
+        }
+        for (let [dev, ino, hit] of [[7n, 2n ** 60n + 1n, false], [8n, 2n ** 60n, false], [7n, 2n ** 60n, true]]) {
+            let r = run(idOf(dev, ino))
+            assert.strict.deepStrictEqual([r.thrown, r.n], [hit, hit ? 0 : 1], `${dev}:${ino} ${r.e && msgOf(r.e)}`)
+        }
     })
 
     it('cleanFolder: 多個程序並發清空同一資料夾皆成功(項目已被他方刪除之ENOENT以重試吸收)', async function() {
@@ -438,9 +612,26 @@ describe('清空資料夾失敗即錯誤(規則帳本R18)', function() {
 
     })
 
-    describe('實際位置核對(isRedirectDir; 以替身fs.realpathSync.native驗各形式, 與平台無關; 規則帳本R18)', function() {
+    describe('實際位置核對(內附wsemip之fsGetEntryKind; 以替身fs.realpathSync.native驗各形式, 與平台無關; 規則帳本R18)', function() {
 
         let realNative = fs.realpathSync.native
+        let realLstat = fs.lstatSync
+
+        //isRedirect: 令fs.lstatSync對fp回報為資料夾(掛載點型目錄連結之表現), 取得fsGetEntryKind是否判為連結; 判不出者拋其error
+        let isRedirect = (fp) => {
+            fs.lstatSync = (p, ...rest) => (p === fp ? { isSymbolicLink: () => false, isDirectory: () => true, isFile: () => false } : realLstat.call(fs, p, ...rest))
+            try {
+                let r = w.fsGetEntryKind(fp)
+                if (r.error !== undefined) {
+                    throw r.error
+                }
+                assert.strict.ok(r.success === 'link' || r.success === 'folder', `種類[${r.success}]`)
+                return r.success === 'link'
+            }
+            finally {
+                fs.lstatSync = realLstat
+            }
+        }
         let stub = (map) => {
             let calls = []
             fs.realpathSync.native = (p) => {
@@ -492,7 +683,7 @@ describe('清空資料夾失敗即錯誤(規則帳本R18)', function() {
                 stub({ [fp]: real, [up]: realUp })
                 let listed = stubList([])
                 //R18: 上層不同或名稱相同即定案, 不列舉
-                assert.strict.deepStrictEqual([bc.isRedirectDir(fp), listed], [want, []])
+                assert.strict.deepStrictEqual([isRedirect(fp), listed], [want, []])
             })
         }
 
@@ -523,14 +714,14 @@ describe('清空資料夾失敗即錯誤(規則帳本R18)', function() {
                 stub({ [fp]: real, [up]: up })
                 let listed = stubList(entries === null ? [] : entries)
                 //R18: 僅名稱不同時列舉上層一次, 目標名稱之項目為連結才判為實際位於他處
-                assert.strict.deepStrictEqual([bc.isRedirectDir(fp), listed], [want, entries === null ? [] : [[up, { withFileTypes: true }]]])
+                assert.strict.deepStrictEqual([isRedirect(fp), listed], [want, entries === null ? [] : [[up, { withFileTypes: true }]]])
             })
         }
 
         it('實際路徑非Windows形式(posix)者不核對回false, 且不取上層', function() {
             let calls = stub({ '/home/a/b': '/mnt/c/b' })
             let listed = stubList([])
-            assert.strict.deepStrictEqual(bc.isRedirectDir('/home/a/b'), false)
+            assert.strict.deepStrictEqual(isRedirect('/home/a/b'), false)
             assert.strict.deepStrictEqual([calls, listed], [['/home/a/b'], []])
         })
 
@@ -545,14 +736,14 @@ describe('清空資料夾失敗即錯誤(規則帳本R18)', function() {
                     return { success: 'ok' }
                 },
             }
-            fs.realpathSync.native = (p) => fnNative(p, fd)
+            fs.realpathSync.native = (p) => (p === process.cwd() ? realNative(p) : fnNative(p, fd)) //cwd之實際位置(是否即cwd或其上層之判定)不注入
             let r = throwsOf(() => bc.cleanFolderStrict(w, fd, { retries: 0 }))
             fs.realpathSync.native = realNative
             return { ...r, fd, ncall }
         }
         let mkErr = (code) => Object.assign(new Error(`${code}: injected`), { code, syscall: 'realpath' })
 
-        it('cleanFolderStrict: 目標或上層之實際路徑取不到(非ENOENT)即拋帶WPT_CLEAN_FOLDER碼之Error(含code與syscall、cause), 不呼叫清空', function() {
+        it('cleanFolderStrict: 目標或上層之實際路徑取不到(非ENOENT)即拋帶WPT_CLEAN_FOLDER碼之Error(含code與cause), 不呼叫清空', function() {
             for (let code of ['EPERM', 'EACCES', 'EISDIR', 'UNKNOWN']) {
                 for (let at of ['target', 'parent']) {
                     let err = mkErr(code)
@@ -562,11 +753,11 @@ describe('清空資料夾失敗即錯誤(規則帳本R18)', function() {
                         }
                         return 'C:\\injected\\r-folder'
                     })
-                    //R19④: 訊息以絕對路徑、code、syscall組成, cause為原錯誤; R18: 無法證明位於原處即不清空
+                    //R19④: 訊息以絕對路徑與code組成, cause為wsemip回報之錯誤(只留code, 不含注入之原文); R18: 無法證明位於原處即不清空
                     assert.strict.ok(r.thrown, `${code}/${at}: 未拋錯`)
                     assert.strict.deepStrictEqual(r.e.code, 'WPT_CLEAN_FOLDER', `${code}/${at}`)
-                    assert.strict.deepStrictEqual(r.e.message, `can not clean folder[${r.fd}]: code[${code}] syscall[realpath]`, `${code}/${at}`)
-                    assert.strict.ok(r.e.cause === err, `${code}/${at}: cause`)
+                    assert.strict.deepStrictEqual(r.e.message, `can not clean folder[${r.fd}]: code[${code}]`, `${code}/${at}`)
+                    assert.strict.ok(r.e.cause instanceof Error && r.e.cause.code === code, `${code}/${at}: cause`)
                     assert.strict.deepStrictEqual(r.ncall, 0, `${code}/${at}: 仍呼叫清空`)
                 }
             }
@@ -577,6 +768,9 @@ describe('清空資料夾失敗即錯誤(規則帳本R18)', function() {
             fs.writeFileSync(fp, 'x')
             let calls = []
             fs.realpathSync.native = (p) => {
+                if (p === process.cwd()) {
+                    return realNative(p)
+                }
                 calls.push(p)
                 throw mkErr('EPERM')
             }
@@ -612,14 +806,14 @@ describe('清空資料夾失敗即錯誤(規則帳本R18)', function() {
             return r
         }
 
-        it('cleanFolderStrict: 補判時列舉上層失敗(非ENOENT)即拋帶WPT_CLEAN_FOLDER碼之Error(含code與syscall、cause), 不呼叫清空', function() {
+        it('cleanFolderStrict: 補判時列舉上層失敗(非ENOENT)即拋帶WPT_CLEAN_FOLDER碼之Error(含code與cause), 不呼叫清空', function() {
             for (let code of ['EPERM', 'EACCES', 'ENOTDIR', 'UNKNOWN']) {
                 let err = Object.assign(new Error(`${code}: injected`), { code, syscall: 'scandir' })
                 let r = runSame(err)
-                //R19④: 訊息以絕對路徑、code、syscall組成, cause為原錯誤; R18: 無法證明不是連結即不清空
+                //R19④: 訊息以絕對路徑與code組成, cause為wsemip回報之錯誤; R18: 無法證明不是連結即不清空
                 assert.strict.ok(r.thrown, `${code}: 未拋錯`)
-                assert.strict.deepStrictEqual([r.e.code, r.e.message, r.ncall], ['WPT_CLEAN_FOLDER', `can not clean folder[${r.fd}]: code[${code}] syscall[scandir]`, 0], code)
-                assert.strict.ok(r.e.cause === err, `${code}: cause`)
+                assert.strict.deepStrictEqual([r.e.code, r.e.message, r.ncall], ['WPT_CLEAN_FOLDER', `can not clean folder[${r.fd}]: code[${code}]`, 0], code)
+                assert.strict.ok(r.e.cause instanceof Error && r.e.cause.code === code, `${code}: cause`)
             }
         })
 

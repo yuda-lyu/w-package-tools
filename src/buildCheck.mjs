@@ -3,7 +3,8 @@ import path from 'path'
 import { isBuiltin } from 'module'
 import * as acorn from 'acorn'
 import * as eslintScope from 'eslint-scope'
-import { wptError } from './wptCommon.mjs'
+import wsemip from './wsemip.umd.js'
+import { wptError, isPathStr } from './wptCommon.mjs'
 
 
 //buildCheck, 內部用(非公開API): 建置期檢查(帳本R16、R17、R29)與清空資料夾(帳本R18)
@@ -42,7 +43,7 @@ function isListedExternal(id, external) {
         if (typeof e === 'string' && e === id) {
             return true
         }
-        if (e instanceof RegExp && e.test(id)) {
+        if (e instanceof RegExp && id.search(e) !== -1) { //不用test: 帶g旗標者之test隨lastIndex而每次結果不同
             return true
         }
     }
@@ -536,49 +537,46 @@ function genBuildCheck(cfg = {}) {
 }
 
 
-//sleepSync, 同步等待(清空之重試須維持同步, 呼叫端cleanFolder為同步API)
-function sleepSync(ms) {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
-}
-
-
-//isRedirectDir, lstat判為資料夾之絕對路徑是否實際位於他處(帳本R18), 下列任一者為true:
-//  ①其實際位置之上層不等於其上層之實際位置
-//  ②上層相同而實際路徑之最末段名稱與目標者不同(只不分大小寫; 尾端點與空白照字面, Node亦照字面處理, 去除則「連結t指向他項t.」漏判), 且上層之列舉中目標名稱之項目為連結(指向同一上層內他項者); 名稱相同者(一般資料夾)不列舉
-//  Windows之掛載點型目錄連結(junction指向磁碟區GUID路徑者, 不需系統管理員即可建立)Node之lstat回報為資料夾而非連結, 只有realpathSync.native解得出其指向, 上層列舉之Dirent回報為連結
-//  不單以Dirent判定: Dirent對重解析點回報連結, 只於名稱不同時採用
-//  已知限制: 以8.3短檔名指定②之連結者, 上層列舉中無該名稱之項目而判不出; 連結與他項之名稱僅大小寫不同(區分大小寫之目錄)者, 名稱比對視為相同而不列舉
-//  實際路徑非Windows形式(磁碟代號或UNC起首)者不核對(此類連結只在Windows出現); 比較上層前去除尾端分隔字元(UNC分享根下一層: path.win32.dirname帶尾端分隔字元而realpath之分享根不帶, 逐字比較會誤判實體資料夾)
-//  取實際路徑與列舉上層之錯誤原樣拋出, 由呼叫端處置
-let reWinReal = /^([A-Za-z]:[\\/]|[\\/]{2}[^\\/])/
-function isRedirectDir(fp) {
-    let real = fs.realpathSync.native(fp)
-    if (!reWinReal.test(real)) {
-        return false
+//isCwdOrAbove, 既存之fd是否即cwd或其上層: 以檔案系統之識別(dev與ino)與cwd各層逐一比對, 與路徑之寫法無關(\\?\、\\.\、網路分享、8.3短名、磁碟區GUID; 字串比較判不出者, 帳本R18)
+//  cwd經連結進入時, 其實際位置之各層上層亦比對; fd不存在回false(無可清之物), 其餘取不到者拋出原fs錯誤, 由呼叫端拒絕
+function isCwdOrAbove(fd) {
+    let getId = (p) => {
+        let st = fs.statSync(p, { bigint: true })
+        return `${st.dev}:${st.ino}`
     }
-    let trimSep = (s) => s.replace(/[\\/]+$/, '')
-    let up = path.win32.dirname(fp)
-    if (trimSep(path.win32.dirname(real)) !== trimSep(fs.realpathSync.native(up))) {
-        return true
+    let id
+    try {
+        id = getId(fd)
     }
-    let nameKey = (s) => s.toLowerCase()
-    let key = nameKey(path.win32.basename(fp))
-    if (nameKey(path.win32.basename(real)) === key) {
-        return false
+    catch (err) {
+        if (err.code === 'ENOENT' || err.code === 'ENOTDIR') { //ENOTDIR為上層是檔案(posix), 同為不存在
+            return false
+        }
+        throw err
     }
-    return fs.readdirSync(up, { withFileTypes: true }).some((e) => e.isSymbolicLink() && nameKey(e.name) === key)
+    let cwd = process.cwd()
+    for (let p of [cwd, fs.realpathSync.native(cwd)]) {
+        for (let up = null; up !== p; p = path.dirname(p)) {
+            if (getId(p) === id) {
+                return true
+            }
+            up = p
+        }
+    }
+    return false
 }
 
 
 //cleanFolderStrict, 清空資料夾(不存在則建立): 非success即拋錯
-//  拒絕: 非字串或空字串、根目錄、cwd與其上層(如由錯誤之路徑算出'/'時不得清空整個磁碟)、目標本身為連結(含lstat回報為資料夾之掛載點型目錄連結, isRedirectDir); 目標為資料夾而取不到實際路徑或列舉上層失敗(ENOENT除外)者無法證明位於原處, 亦拒絕
-//  重試: EBUSY、EPERM(Windows下被占用之資料夾)、ENOTEMPTY、ENOENT(並發清空同一資料夾時項目已被他方刪除); Node之fs.rmSync之maxRetries於Windows對EPERM不生效(v24.19.0實測), 故自寫迴圈
-//  錯誤: 一律為帶WPT_CLEAN_FOLDER碼之Error(含前置lstat、realpath檢查失敗者), 訊息以已知之絕對路徑、code、syscall與嘗試次數組成, 不引用Node fs錯誤之message與path(Windows下路徑含非ASCII時為亂碼), cause為原錯誤(帳本R19④)
-//  比較: 根目錄、cwd與其上層之比較於win32不分大小寫(檔案系統不分大小寫, 如磁碟機代號c:與C:, 字串相等不等於同一目錄)
+//  拒絕: 非字串或空字串、根目錄、cwd與其上層(如由錯誤之路徑算出'/'時不得清空整個磁碟)、目標本身為連結(以內附wsemi之fsGetEntryKind判定, 含lstat回報為資料夾之掛載點型目錄連結, 帳本R18); 種類判不出(無權限、取不到實際路徑或列舉上層失敗, ENOENT除外)者無法證明位於原處, 亦拒絕
+//  重試: EBUSY、EPERM(Windows下被占用之資料夾)、ENOTEMPTY、ENOENT(並發清空同一資料夾時項目已被他方刪除); Node之fs.rmSync之maxRetries於Windows對EPERM不生效(v24.19.0實測), 故自寫迴圈; 等待以wsemi之delay同步模式(呼叫端cleanFolder為同步API)
+//  錯誤: 一律為帶WPT_CLEAN_FOLDER碼之Error(含種類判定失敗者), 訊息以已知之絕對路徑、code、syscall(wsemi回報之錯誤只留code, 無syscall)與嘗試次數組成, 不引用Node fs錯誤之message與path(Windows下路徑含非ASCII時為亂碼), cause為原錯誤(帳本R19④)
+//  比較: 根目錄、cwd與其上層之比較於win32不分大小寫(檔案系統不分大小寫, 如磁碟機代號c:與C:, 字串相等不等於同一目錄); 字串判為無關者另以isCwdOrAbove依檔案系統之識別比對, 識別取不到即拒絕
+//  w為清空所用之wsemi(只用fsCleanFolder, 測試以替身注入); 種類判定與等待固定用內附之wsemi, 不隨注入改變
 function cleanFolderStrict(w, fd, opt = {}) {
     let retries = opt.retries === undefined ? 10 : opt.retries
     let delay = opt.delay === undefined ? 300 : opt.delay
-    let valid = typeof fd === 'string' && fd.trim() !== ''
+    let valid = isPathStr(fd) && fd.trim() !== ''
     let showFd = () => {
         try {
             return String(fd)
@@ -610,37 +608,30 @@ function cleanFolderStrict(w, fd, opt = {}) {
     let norm = (p) => (process.platform === 'win32' ? p.toLowerCase() : p)
     let nAbs = norm(abs)
     let nCwd = norm(process.cwd())
-    if (nAbs === norm(path.parse(abs).root) || nAbs === nCwd || nCwd.startsWith(nAbs.endsWith(path.sep) ? nAbs : nAbs + path.sep)) {
-        throw fail(`refuse to clean the filesystem root, the current working directory or its ancestor (${abs})`)
-    }
-    let st = null
-    try {
-        st = fs.lstatSync(abs)
-    }
-    catch (err) {
-        if (err.code !== 'ENOENT') {
-            throw fail(describe(err, 0), err) //如POSIX下上層為檔案之ENOTDIR、權限不足、路徑含NUL: 亦為帶碼Error, 不原樣拋出原始fs錯誤
-        }
-    }
-    let bLink = Boolean(st) && st.isSymbolicLink()
-    if (st && st.isDirectory()) { //連結之lstat不是資料夾, 此處只核對lstat判為資料夾者
+    let bUp = nAbs === norm(path.parse(abs).root) || nAbs === nCwd || nCwd.startsWith(nAbs.endsWith(path.sep) ? nAbs : nAbs + path.sep)
+    if (!bUp) {
         try {
-            bLink = isRedirectDir(abs)
+            bUp = isCwdOrAbove(abs) //他種寫法指向cwd或其上層
         }
         catch (err) {
-            if (err.code !== 'ENOENT') { //ENOENT為lstat之後目標已被他方移除(並發), 照常續行
-                throw fail(describe(err, 0), err)
-            }
+            throw fail(describe(err, 0), err) //識別取不到, 無法證明不是cwd或其上層
         }
     }
-    if (bLink) {
+    if (bUp) {
+        throw fail(`refuse to clean the filesystem root, the current working directory or its ancestor (${abs})`)
+    }
+    let kind = wsemip.fsGetEntryKind(abs)
+    if (kind.error !== undefined && kind.error.code !== 'ENOENT') { //ENOENT為判定途中目標已被他方移除(並發), 照常續行; error為字串者(如路徑含NUL)無code, 亦拒絕
+        throw fail(kind.error instanceof Error ? describe(kind.error, 0) : String(kind.error), kind.error)
+    }
+    if (kind.success === 'link') {
         throw fail('target is a symbolic link or junction, not a folder')
     }
     let last = null
     let attempts = 0
     for (let i = 0; i <= retries; i++) {
         if (i > 0) {
-            sleepSync(delay)
+            wsemip.delay(delay, { useSync: true })
         }
         attempts++
         let r
@@ -663,4 +654,4 @@ function cleanFolderStrict(w, fd, opt = {}) {
 }
 
 
-export { isNodeBuiltin, isListedExternal, findFreeRequires, genBuildCheck, isRedirectDir, cleanFolderStrict }
+export { isNodeBuiltin, isListedExternal, findFreeRequires, genBuildCheck, cleanFolderStrict }

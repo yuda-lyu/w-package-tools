@@ -3,6 +3,7 @@ import path from 'path'
 import assert from 'assert'
 import { spawnSync } from 'child_process'
 import genDocsDist from '../src/genDocsDist.mjs'
+import w from '../src/wsemip.umd.js'
 
 
 //規則帳本R24: genDocsDist, 把./dist/全部(含子資料夾與.map)複製到./docs/dist/, 依循genDocsExams複製examples至docs/examples之方式;
@@ -163,6 +164,7 @@ describe('genDocsDist: 複製dist至docs/dist(規則帳本R24)', function() {
                 'dist/w-fake.wk.umd.js': 'B',
                 'dist/sub/deep/x.js': 'C',
                 'dist/sub/deep/X.JS.MAP': 'M2',
+                'dist/sub!x.js': 'D',
                 'dist/bin.dat': bin,
             })
             let before = snap(path.join(dir, 'dist'))
@@ -170,13 +172,61 @@ describe('genDocsDist: 複製dist至docs/dist(規則帳本R24)', function() {
             //規格(瀏覽器端取用與gh-pages規則1): ./dist/全部(含子資料夾、.map)複製到./docs/dist/
             assert.strict.deepStrictEqual(snap(path.join(dir, 'docs/dist')), before)
             //.map不分大小寫皆計入
-            assert.strict.deepStrictEqual(r.files, ['bin.dat', 'sub/deep/X.JS.MAP', 'sub/deep/x.js', 'w-fake.umd.js', 'w-fake.umd.js.map', 'w-fake.wk.umd.js'])
+            //各層依名稱排序, 資料夾內之檔位於該資料夾之次序: sub之內容先於sub!x.js(!小於各種路徑分隔字元, 以整條路徑之字串比較者次序相反)
+            assert.strict.deepStrictEqual(r.files, ['bin.dat', 'sub/deep/X.JS.MAP', 'sub/deep/x.js', 'sub!x.js', 'w-fake.umd.js', 'w-fake.umd.js.map', 'w-fake.wk.umd.js'])
             assert.strict.deepStrictEqual(r.nMap, 2)
             assert.strict.deepStrictEqual(r.warnings, [])
             //二進位位元一致
             assert.strict.deepStrictEqual(fs.readFileSync(path.join(dir, 'docs/dist/bin.dat')).toString('hex'), bin.toString('hex'))
             //來源不動
             assert.strict.deepStrictEqual(snap(path.join(dir, 'dist')), before)
+        })
+
+        it('複製失敗即拋錯: code為原fs錯誤碼(無碼者為WPT_DOCS_COPY), 訊息含兩路徑, cause為wsemi回報之值', function() {
+            let real = w.fsCopyFile
+            let busy = Object.assign(new Error('operation failed (code EBUSY)'), { code: 'EBUSY' })
+            for (let [error, code, tail] of [[busy, 'EBUSY', 'code[EBUSY]'], ['invalid fpSrc: must be an existing file', 'WPT_DOCS_COPY', 'invalid fpSrc: must be an existing file']]) {
+                let dir = mkCase({ 'dist/a.js': 'A', 'dist/b.js': 'B' })
+                let n = 0
+                w.fsCopyFile = (s, t, ...rest) => {
+                    n++
+                    return n === 2 ? { error } : real(s, t, ...rest)
+                }
+                let r
+                try {
+                    r = throwsOf(() => genDocsDist(O(dir)))
+                }
+                finally {
+                    w.fsCopyFile = real
+                }
+                assertErr(r, code)
+                assert.strict.deepStrictEqual(r.e.message, `can not copy file[${path.join(dir, 'dist/b.js')}] to [${path.join(dir, 'docs/dist/b.js')}]: ${tail}`)
+                assert.strict.ok(r.e.cause === error, 'cause')
+            }
+        })
+
+        it('dist內有讀不到之子夾即拋錯: code為原fs錯誤碼(無碼者為WPT_DOCS_READ), 訊息含dist資料夾路徑, cause為原錯誤; 目標未被動', function() {
+            let real = w.fsTreeFolder
+            let perm = Object.assign(new Error('operation failed (code EPERM)'), { code: 'EPERM' })
+            let plain = new Error('invalid fd: must be an existing folder')
+            for (let [error, code, tail] of [[perm, 'EPERM', 'code[EPERM]'], [plain, 'WPT_DOCS_READ', 'Error: invalid fd: must be an existing folder']]) {
+                let dir = mkCase({ 'dist/a.js': 'A', 'docs/dist/keep.js': 'K' })
+                let before = snap(dir)
+                w.fsTreeFolder = () => {
+                    throw error
+                }
+                let r
+                try {
+                    r = throwsOf(() => genDocsDist(O(dir)))
+                }
+                finally {
+                    w.fsTreeFolder = real
+                }
+                assertErr(r, code)
+                assert.strict.deepStrictEqual(r.e.message, `can not read folder[${path.join(dir, 'dist')}] or its subfolders: ${tail}`)
+                assert.strict.ok(r.e.cause === error, 'cause')
+                assert.strict.deepStrictEqual(snap(dir), before)
+            }
         })
 
         it('只有.map的dist亦視為有檔案(不因無js而拋錯); 無.map的dist不報錯(nMap為0)', function() {
@@ -380,6 +430,44 @@ describe('genDocsDist: 複製dist至docs/dist(規則帳本R24)', function() {
             assert.strict.deepStrictEqual(get(dir, 'dist/a.js'), 'A')
         })
 
+        it('來源本身為連結(指向目標之外): 照常複製其內容, 內部之連結略過且警告路徑以所給之來源起算; 連結指向處不動', function() {
+            let dir = mkCase({ 'real/b.js': 'B', 'real/a.js': 'A', 'real/sub/c.js': 'C', 'outside/o.txt': 'O', 'docs/dist/old.js': 'OLD' })
+            let link = path.join(dir, 'dist')
+            let inner = path.join(dir, 'real/lnk')
+            if (!mkLink(path.join(dir, 'real'), link) || !mkLink(path.join(dir, 'outside'), inner)) {
+                this.skip() //無權限建立連結之環境
+            }
+            try {
+                let r = genDocsDist(O(dir))
+                assert.strict.deepStrictEqual(r.files, ['a.js', 'b.js', 'sub/c.js'])
+                assert.strict.deepStrictEqual(r.warnings, [`symbolic link or junction[${path.join(dir, 'dist/lnk')}] was skipped`])
+                assert.strict.deepStrictEqual(snap(path.join(dir, 'docs/dist')), { 'a.js': hex('A'), 'b.js': hex('B'), 'sub/c.js': hex('C') })
+                assert.strict.deepStrictEqual(get(dir, 'real/a.js'), 'A')
+                assert.strict.deepStrictEqual(get(dir, 'outside/o.txt'), 'O')
+            }
+            finally {
+                rmLink(inner)
+                rmLink(link)
+            }
+        })
+
+        it('目標或來源之實際位置取不到(wsemi之fsRealPath回null): 無從證明不重疊即拒(WPT_CLEAN_FOLDER), 目標不被清空', function() {
+            let dir = mkCase({ 'dist/a.js': 'A', 'docs/dist/keep.js': 'KEEP' })
+            let real = w.fsRealPath
+            for (let [bad, re] of [['docs/dist', /^can not clean folder\[.+dist\]: the real location of it can not be resolved$/], ['dist', /^can not clean folder\[.+dist\]: the real location of source folder\[.+dist\] can not be resolved$/]]) {
+                w.fsRealPath = (p, ...rest) => (p === path.join(dir, bad) ? null : real(p, ...rest))
+                let r
+                try {
+                    r = throwsOf(() => genDocsDist(O(dir)))
+                }
+                finally {
+                    w.fsRealPath = real
+                }
+                assertErr(r, 'WPT_CLEAN_FOLDER', re)
+                assert.strict.deepStrictEqual(snap(path.join(dir, 'docs/dist')), { 'keep.js': hex('KEEP') })
+            }
+        })
+
         it('目標為檔案: WPT_CLEAN_FOLDER(不覆蓋、不複製)', function() {
             let dir = mkCase({ 'dist/a.js': 'A', 'docs/dist': 'IAM-A-FILE' })
             assertErr(throwsOf(() => genDocsDist(O(dir))), 'WPT_CLEAN_FOLDER', /can not clean folder/)
@@ -405,7 +493,7 @@ describe('genDocsDist: 複製dist至docs/dist(規則帳本R24)', function() {
 
         let cases = [
             ['fdDist', '1', nonEmptyStr], ['fdDist', '\'\'', nonEmptyStr], ['fdDist', '{}', nonEmptyStr], ['fdDist', 'null', null],
-            ['fdTar', '[\'SECRET-VALUE\']', nonEmptyStr], ['fdTar', '\'\'', nonEmptyStr], ['fdTar', 'null', null],
+            ['fdTar', 'null', null], //fdTar給了而無效即拋錯, 見unit-optCheck
             ['bLog', '1', 'a boolean'], ['bLog', '\'yes\'', 'a boolean'], ['bLog', 'null', null], ['debug', '1', null],
         ]
         for (let [k, v, desc] of cases) {
@@ -432,12 +520,12 @@ describe('genDocsDist: 複製dist至docs/dist(規則帳本R24)', function() {
             }
         })
 
-        it('opt為非一般物件(字串、數字、布林、陣列、函數): WPT_DOCS_INVALID_OPT(訊息固定、不回顯值), 先於任何寫入', function() {
+        it('opt為非一般物件(字串、數字、布林、陣列、函數、類別實例、Map、Date): WPT_DOCS_INVALID_OPT(訊息固定、不回顯值), 先於任何寫入', function() {
             let dir = mkCase({ 'dist/a.js': 'A', 'docs/dist/keep.js': 'KEEP' })
             let before = snap(dir)
-            for (let bad of ['secret-x', 5, true, [], [1], () => 1]) {
+            for (let bad of ['secret-x', 5, true, [], [1], () => 1, new (class Opt {})(), new Map(), new Date(0)]) {
                 //V4: 其他非一般物件無效; V19格式; K9不回顯輸入值
-                assertErr(throwsOf(() => genDocsDist(bad)), 'WPT_DOCS_INVALID_OPT', /^invalid opt: must be an object$/)
+                assertErr(throwsOf(() => genDocsDist(bad)), 'WPT_DOCS_INVALID_OPT', /^invalid opt: must be a readable object$/)
             }
             assert.strict.deepStrictEqual(snap(dir), before)
         })

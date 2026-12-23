@@ -17,7 +17,8 @@ import pluginTransformRuntime from '@babel/plugin-transform-runtime'
 import rollupBabel from './rollupBabel.mjs' //取代@rollup/plugin-babel(其peer至7.1.0仍為@babel/core ^7), 帳本R25
 import getPks from './getPks.mjs'
 import { genBuildCheck } from './buildCheck.mjs'
-import { rejectWpt, readOptReplace, KEY_NODE_ENV, MSG_INVALID_REPLACE } from './wptCommon.mjs'
+import { genExternalInterop } from './externalInterop.mjs'
+import { rejectWpt, isPathStr, msgOptPath, snapOpt, readOptReplace, KEY_NODE_ENV, MSG_INVALID_REPLACE } from './wptCommon.mjs'
 
 
 // let babelForJs = babel
@@ -39,7 +40,7 @@ import { rejectWpt, readOptReplace, KEY_NODE_ENV, MSG_INVALID_REPLACE } from './
  * @param {Object} opt 輸入設定物件
  * @param {String} opt.fn 輸入原始碼檔案名稱字串，檔案需含副檔名，不含所在資料夾
  * @param {String} [opt.fdSrc='./'] 輸入原始碼檔案所在資料夾字串，給定時須為既存資料夾否則reject(不改用'./')，未給才為'./'，預設'./'
- * @param {String} [opt.fdTar=''] 輸入轉譯檔案至儲存資料夾字串，給定時為寫檔模式(資料夾不存在則建立，為檔案或無法建立則reject)並回傳'finish'；未給時為回傳程式碼模式，於記憶體產出、不寫入任何檔案且不產生sourcemap，回傳轉譯後程式碼字串，預設''
+ * @param {String} [opt.fdTar=null] 輸入轉譯檔案至儲存資料夾字串，給定時為寫檔模式(資料夾不存在則建立，為檔案或無法建立則reject)並回傳'finish'；未給(undefined、null)時為回傳程式碼模式，於記憶體產出、不寫入任何檔案且不產生sourcemap，回傳轉譯後程式碼字串；給了而無效(空字串、非字串、含NUL字元、讀取拋錯)即reject(WPT_INVALID_OPT)，不視為未給，預設null
  * @param {String} [opt.nameDistType=''] 輸入轉譯檔案名稱格式字串，可選'kebabCase'，預設''
  * @param {Function} [opt.hookNameDist=null]  輸入強制指定轉譯檔案名稱函數，預設null，會複寫nameDistType之處理結果
  * @param {String} [opt.format='umd'] 輸入轉譯格式字串，可選'umd'、'iife'、'es'，預設'umd'
@@ -76,13 +77,20 @@ async function rollupFile(opt = {}) {
 //  internal: 內部呼叫者之設定(不經公開opt), { workerInner: rollupWorkerCore之inner之runin('nodejs'或'browser'), 建置期另檢查inner不得使用import.meta.url、瀏覽器inner不得引用外部模組(帳本R16③、R17③) }
 async function rollupFileCore(opt = {}, internal = {}) {
 
+    //snapOpt, opt之檢測與快照(帳本R33), 其後只用快照
+    let so = snapOpt(opt, ['fdTar'])
+    if (!so.ok) {
+        return rejectWpt('WPT_INVALID_OPT', so.msg)
+    }
+    opt = so.opt
+
     //bLog
     let bLog = _.get(opt, 'bLog', null)
     if (!w.isbol(bLog)) {
         bLog = true
     }
 
-    //replace, 帳本R27: 使用者之替換表, 須先於任何副作用(fdTar之建立)檢測; K3例外, 給了而無效即reject, 不視為未給; 讀取置於bLog之後, 使不可讀之opt(已撤銷之Proxy)仍於上方以原TypeError拒絕(未給時行為不變)
+    //replace, 帳本R27: 使用者之替換表, 須先於任何副作用(fdTar之建立)檢測; K3例外, 給了而無效即reject, 不視為未給
     let rep = readOptReplace(opt)
     if (!rep.ok) {
         return rejectWpt('WPT_INVALID_REPLACE', MSG_INVALID_REPLACE)
@@ -111,7 +119,7 @@ async function rollupFileCore(opt = {}, internal = {}) {
     }
 
     //fn
-    let fn = _.get(opt, 'fn', '')
+    let fn = opt.fn ?? '' //null同未給
 
     //fpSrc, 欲轉譯的檔案; 未給fpSrc時以fdSrc與fn組成, fdSrc給定即須為既存資料夾(路徑不可用即reject, 不靜默改用'./'), 未給才為'./'
     let fpSrc = ''
@@ -128,12 +136,16 @@ async function rollupFileCore(opt = {}, internal = {}) {
         else {
             fdSrc = './'
         }
+        if (!isPathStr(fn)) {
+            return rejectWpt('WPT_INVALID_FPSRC', msgOptPath('fn'))
+        }
         fpSrc = path.resolve(fdSrc, fn)
     }
 
-    //check
+    //check, 訊息不含傳入之路徑(V20), 絕對路徑另置於錯誤物件之fpSrc欄位供辨識是哪一檔(rollupFiles逐檔轉譯)
     if (!w.fsIsFile(fpSrc)) {
-        return rejectWpt('WPT_INVALID_FPSRC', `invalid fpSrc: ${fpSrc}`)
+        let msg = fpSrc === opt.fpSrc ? 'invalid opt.fpSrc: must be an existing file' : 'invalid opt.fn: must be an existing file in opt.fdSrc'
+        return rejectWpt('WPT_INVALID_FPSRC', msg, { fpSrc: path.resolve(fpSrc) })
     }
 
     //console
@@ -399,6 +411,10 @@ async function rollupFileCore(opt = {}, internal = {}) {
     let bc = genBuildCheck({ external, runin, bNodePolyfill, workerInner: _.get(internal, 'workerInner', null) })
     plugins.push(bc.plugin)
 
+    //genExternalInterop, 外部套件之預設匯入取其default(帳本R32): 外掛把其預設匯入改為引用虛擬模組, 於該處取default; ei.external取代陣列供下方inputOptions
+    let ei = genExternalInterop({ external, format })
+    plugins.push(ei.plugin)
+
     if (bMinify) {
         // plugins.push(terser.terser({
         //     output: {
@@ -425,7 +441,7 @@ async function rollupFileCore(opt = {}, internal = {}) {
 
     //inputOptions
     let inputOptions = {
-        external,
+        external: ei.external,
         input: fpSrc,
         // treeshake: false,
         plugins,

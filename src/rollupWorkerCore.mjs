@@ -1,14 +1,26 @@
 import fs from 'fs'
 import vm from 'vm'
+import { fileURLToPath } from 'url'
 import _ from 'lodash-es'
 import EventEmitter from 'eventemitter3'
 import w from './wsemip.umd.js'
 import { rollupFileCore } from './rollupFile.mjs'
 import rollupCode from './rollupCode.mjs'
-import { rejectWpt } from './wptCommon.mjs'
+import { rejectWpt, wptError, isPathStr, msgOptPath, snapOpt } from './wptCommon.mjs'
 
 
 let cmain = 'main' //'__system__main__'
+
+
+//codeEvEmit, 內附之wsemi evEmit精簡檔, 以文字內嵌於outer: 不經import, 否則使用者之external(如/node_modules/)比中其安裝位置時, 產物改為引用建置機之絕對路徑而不能載入(帳本R34);
+//  包於函數內並自備module、exports、define, 使其走CommonJS分支: 不寫入全域, 亦不受使用端之define.amd、module或同名全域影響
+let codeEvEmit = `(function() {
+    var module = { exports: {} };
+    var exports = module.exports;
+    var define;
+${fs.readFileSync(fileURLToPath(new URL('./wpf_evEmit.umd.js', import.meta.url)), 'utf8')}
+    return module.exports;
+})()`
 
 
 //funNamesReserved, 回傳物件(EventEmitter實體)之對外介面名稱: 原型方法、實例欄位、terminate與__proto__;
@@ -21,8 +33,13 @@ let funNamesReserved = _.uniq([
 ])
 
 
-function str2b64(str) {
-    return Buffer.from(str, 'utf8').toString('base64')
+//codeToB64, inner程式碼轉base64: wsemi之str2b64對無法以UTF-8表示之字串(含落單之代理字元)與空字串回傳''而不拋錯, 須拒絕, 否則產出之worker為空而建置照常成功
+function codeToB64(code) {
+    let b64 = w.str2b64(code)
+    if (b64 === '') {
+        throw wptError('WPT_WORKER_ENCODE', 'can not encode the worker code to base64: check whether the sources (including bundled dependencies) contain a lone surrogate, and write it as an escape sequence')
+    }
+    return b64
 }
 
 
@@ -371,7 +388,7 @@ function addOuterWebWorkerCode(code, funNames, opt = {}) {
     // let codeShow = w.replace(code, '`', '\'')
 
     //codeB64
-    let codeB64 = str2b64(code)
+    let codeB64 = codeToB64(code)
     // let codeB64 = code
 
     //cipwt
@@ -564,6 +581,8 @@ function addOuterWebWorkerCode(code, funNames, opt = {}) {
 ${cipwt}
 import EventEmitter from 'eventemitter3'
 
+let evEmit = ${codeEvEmit}
+
 function isWindow() {
     return typeof window !== 'undefined' && typeof window.document !== 'undefined'
 }
@@ -620,9 +639,12 @@ function protectShell() {
 
     function wrapWorker() {
 
-        //evem, ev為回傳之對外物件(事件與呼叫函數); emitEv於掛載funNames前取得, 內部發送事件不經ev之屬性(帳本R11)
+        //evem, ev為回傳之對外物件(事件與呼叫函數); emitEv, 內部發送事件之唯一出口, 經wsemi之evEmit逐一派發:
+        //某監聽者拋錯不中斷其餘監聽者, 亦不成為宿主之uncaughtException(原生emit於worker之message回呼內外拋); 其錯誤改交error監聽者({ fun: 'listener', name, msg, args }), 無error監聽者時以console.error只印安全摘要(帳本R34)
         let ev = evem()
-        let emitEv = ev.emit.bind(ev)
+        function emitEv(name, msg) {
+            evEmit(ev, name, [msg], { tag: 'w-package-tools worker' })
+        }
 
         //pendings, 呼叫中promise登記表(以呼叫id為鍵, 由recvMessage依回傳之id settle; 內部協定不經對外之ev); bDead, worker已死標記(死後呼叫立即reject); errDead, 死後呼叫之reject原因; bTerminated, 由terminate()主動中止標記(exit事件不視為異常)
         let pendings = {}
@@ -884,10 +906,17 @@ export default ww
 async function rollupWorkerCore(opt = {}) {
     let rpOpt
 
+    //snapOpt, opt之檢測與快照(帳本R33), 其後只用快照
+    let so = snapOpt(opt)
+    if (!so.ok) {
+        return rejectWpt('WPT_INVALID_OPT', so.msg)
+    }
+    opt = so.opt
+
     //name
     let name = _.get(opt, 'name', null)
     if (!w.isestr(name)) {
-        return rejectWpt('WPT_INVALID_NAME', 'invalid opt.name')
+        return rejectWpt('WPT_INVALID_NAME', msgOptPath('name'))
     }
 
     //type
@@ -915,18 +944,18 @@ async function rollupWorkerCore(opt = {}) {
             funNames = []
         }
         else {
-            return rejectWpt('WPT_INVALID_FUNNAMES', 'invalid opt.funNames')
+            return rejectWpt('WPT_INVALID_FUNNAMES', 'invalid opt.funNames: must be a non-empty array of non-empty strings')
         }
     }
 
     //check funNames, function每次呼叫新建時outer只用內部之main, 其餘模式之funNames為回傳物件之呼叫函數: 須為非空字串, 且不得為回傳物件之介面名稱(結構上無法共存, 帳本R11、R12)
     if (!(type === 'function' && execFunctionByInstance)) {
-        for (let funName of funNames) {
-            if (!w.isestr(funName)) {
-                return rejectWpt('WPT_INVALID_FUNNAMES', `invalid opt.funNames: [${funName}] is not a non-empty string`)
+        for (let i = 0; i < funNames.length; i++) {
+            if (!w.isestr(funNames[i])) {
+                return rejectWpt('WPT_INVALID_FUNNAMES', `invalid opt.funNames[${i}]: must be a non-empty string`)
             }
-            if (funNamesReserved.includes(funName)) {
-                return rejectWpt('WPT_FUNNAMES_RESERVED', `opt.funNames[${funName}] is reserved by the returned object(EventEmitter): ${_.join(funNamesReserved, ', ')}`)
+            if (funNamesReserved.includes(funNames[i])) {
+                return rejectWpt('WPT_FUNNAMES_RESERVED', `invalid opt.funNames[${i}]: must not be a name reserved by the returned object(EventEmitter): ${_.join(funNamesReserved, ', ')}`)
             }
         }
     }
@@ -942,9 +971,9 @@ async function rollupWorkerCore(opt = {}) {
         if (!(type === 'function' && !execFunctionByInstance)) {
             return rejectWpt('WPT_EVNAMES_UNSUPPORTED', `opt.evNames only supports type[function] with execFunctionByInstance[false], but type is [${type}] and execFunctionByInstance is [${execFunctionByInstance}]`)
         }
-        for (let evName of evNames) {
-            if (!w.isestr(evName)) {
-                return rejectWpt('WPT_INVALID_EVNAMES', `invalid opt.evNames: [${evName}] is not a non-empty string`)
+        for (let i = 0; i < evNames.length; i++) {
+            if (!w.isestr(evNames[i])) {
+                return rejectWpt('WPT_INVALID_EVNAMES', `invalid opt.evNames[${i}]: must be a non-empty string`)
             }
         }
     }
@@ -952,7 +981,7 @@ async function rollupWorkerCore(opt = {}) {
     //fpSrc
     let fpSrc = _.get(opt, 'fpSrc', null)
     if (!w.fsIsFile(fpSrc)) {
-        return rejectWpt('WPT_INVALID_FPSRC', 'opt.fpSrc is not file')
+        return rejectWpt('WPT_INVALID_FPSRC', 'invalid opt.fpSrc: must be an existing file')
     }
 
     //fn
@@ -966,8 +995,8 @@ async function rollupWorkerCore(opt = {}) {
 
     //fpTar
     let fpTar = _.get(opt, 'fpTar', null)
-    if (!bReturnCode && !w.isestr(fpTar)) {
-        return rejectWpt('WPT_INVALID_FPTAR', 'invalid opt.fpTar')
+    if (!bReturnCode && !isPathStr(fpTar)) {
+        return rejectWpt('WPT_INVALID_FPTAR', msgOptPath('fpTar'))
     }
 
     //nameDistType

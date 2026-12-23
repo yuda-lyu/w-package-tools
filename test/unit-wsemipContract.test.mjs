@@ -1,5 +1,6 @@
 import path from 'path'
 import fs from 'fs'
+import vm from 'vm'
 import assert from 'assert'
 import w from '../src/wsemip.umd.js'
 import { cleanFolderStrict } from '../src/buildCheck.mjs'
@@ -160,9 +161,10 @@ describe('內附wsemip之契約守門(規則帳本R18、wsemip版本敏感站點
             assert.strict.ok(typeof r.error.code === 'string' && r.error.code.length > 0, `code[${r.error.code}]`)
         })
 
-        it('前置檢查(lstat)失敗 → 不同步拋出, 回傳{ error: 保有code之Error物件 }(wsemip 1.9.17起; 1.9.16為同步拋出)', function() {
+        it('前置檢查(lstat)失敗 → 不同步拋出, 回傳{ error }且資料夾內容不動(wsemip 1.9.123為說明字串, 1.9.80為帶code之Error, 1.9.16為同步拋出)', function() {
             let fd = `${fdTmp}/existing`
             fs.mkdirSync(fd)
+            fs.writeFileSync(`${fd}/keep.txt`, 'KEEP')
             for (let code of ['EBUSY', 'EACCES']) {
                 let r = null
                 let thrown = null
@@ -172,9 +174,10 @@ describe('內附wsemip之契約守門(規則帳本R18、wsemip版本敏感站點
                 catch (e) {
                     thrown = e
                 }
-                //R18①: 清空前之檢查亦以{ error }回報, 與其他失敗出口一致(cleanFolderStrict兩種形狀皆接, 本條守的是wsemip端之契約)
+                //R18①: 清空前之檢查亦以{ error }回報(字串即不重試、直接拒絕; cleanFolderStrict另於其前以fsGetEntryKind判定, 該處保有code), 判不出者不清空
                 assert.strict.deepStrictEqual(thrown, null, `code[${code}] 同步拋出: ${msgOf(thrown)}`)
-                assert.strict.ok(r.error instanceof Error && r.error.code === code, JSON.stringify(r))
+                assert.strict.deepStrictEqual(r, { error: 'invalid fd: must be a folder or not exist' })
+                assert.strict.deepStrictEqual(fs.readdirSync(fd), ['keep.txt'])
             }
         })
     })
@@ -221,9 +224,9 @@ describe('內附wsemip之契約守門(規則帳本R18、wsemip版本敏感站點
             catch (e) {
                 thrown = e
             }
-            //R14: 同上, 此處之註解「失敗時不拋錯(回傳error物件)」於前置檢查失敗時亦須成立
+            //R14: 同上, 此處之註解「失敗時不拋錯(回傳error物件)」於前置檢查失敗時亦須成立(兩站皆不取用error之內容)
             assert.strict.deepStrictEqual(thrown, null, `同步拋出: ${msgOf(thrown)}`)
-            assert.strict.ok(r.error instanceof Error && r.error.code === 'EACCES', JSON.stringify(r))
+            assert.strict.deepStrictEqual(r, { error: 'invalid fd: must be a folder or not exist' })
         })
     })
 
@@ -301,18 +304,18 @@ describe('內附wsemip之契約守門(規則帳本R18、wsemip版本敏感站點
         })
     })
 
-    describe('內附三個bundle之版本(規則帳本R18: wsemip、wpf、wpf_pmSeries須同版; 不同版即須於帳本說明)', function() {
+    describe('內附四個bundle之版本(規則帳本R18: wsemip、wpf、wpf_pmSeries、wpf_evEmit須同版; 不同版即須於帳本說明)', function() {
 
-        it('src/wsemip.umd.js、src/wpf.umd.js、src/wpf_pmSeries.umd.js之banner版本一致', function() {
-            //wsemi之同一輪發布會同時重產wsemip(toolfp/dist)與wpf、wpf_pmSeries(toolparfor/dist); 升wsemip而漏看wpf曾使wpf落後一整輪(帳本R18)
+        it('src/wsemip.umd.js、src/wpf.umd.js、src/wpf_pmSeries.umd.js、src/wpf_evEmit.umd.js之banner版本一致', function() {
+            //wsemi之同一輪發布會同時重產wsemip(toolfp/dist)與wpf、wpf_pmSeries、wpf_evEmit(toolparfor/dist); 升wsemip而漏看wpf曾使wpf落後一整輪(帳本R18)
             let vers = {}
-            for (let nm of ['wsemip', 'wpf', 'wpf_pmSeries']) {
+            for (let nm of ['wsemip', 'wpf', 'wpf_pmSeries', 'wpf_evEmit']) {
                 let head = fs.readFileSync(`./src/${nm}.umd.js`, 'utf8').slice(0, 300)
                 let m = head.match(new RegExp(`^/\\*!\\s*\\r?\\n \\* ${nm} v(\\d+\\.\\d+\\.\\d+)`))
                 assert.strict.ok(m, `${nm}.umd.js開頭無版本banner: ${JSON.stringify(head.slice(0, 80))}`)
                 vers[nm] = m[1]
             }
-            assert.strict.deepStrictEqual(new Set(Object.values(vers)).size, 1, `三個內附bundle版本不一致: ${JSON.stringify(vers)}`)
+            assert.strict.deepStrictEqual(new Set(Object.values(vers)).size, 1, `四個內附bundle版本不一致: ${JSON.stringify(vers)}`)
         })
     })
 
@@ -346,6 +349,133 @@ describe('內附wsemip之契約守門(規則帳本R18、wsemip版本敏感站點
             for (let v of ['', null, undefined, 0, 1, true, [], ['a'], {}, { a: 1 }, () => 'a']) {
                 assert.strict.deepStrictEqual(w.isestr(v), false, String(v))
             }
+        })
+    })
+
+    describe('取代自寫版之函數(wsemip 1.9.123起改用; 站點: wptCommon、docsCommon、buildCheck、genDocsDist、rollupWorkerCore)', function() {
+
+        it('isPlainObj: 原型為Object.prototype或null者為true(含他realm); 陣列、函數、類別實例、Map、Date、原始值為false', function() {
+            //R27: opt.replace須為一般物件
+            for (let v of [{}, { a: 1 }, Object.create(null), vm.runInNewContext('({ a: 1 })')]) {
+                assert.strict.deepStrictEqual(w.isPlainObj(v), true)
+            }
+            for (let v of [null, undefined, [], () => 1, new (class A {})(), new Map(), new Date(0), 'a', 1, true, Object.create({ a: 1 })]) {
+                assert.strict.deepStrictEqual(w.isPlainObj(v), false, String(v))
+            }
+        })
+
+        it('getOptReader: opt欄分四態; read、status只及於自有屬性且每鍵只取一次, 讀取拋錯不外拋; 只用read、status、opt、debug者不輸出至主控台', function() {
+            //R33: 各入口以之讀取opt(V4、V11)
+            let revoked = Proxy.revocable({}, {})
+            revoked.revoke()
+            let lines = []
+            let real = { log: console.log, warn: console.warn, error: console.error }
+            for (let k of Object.keys(real)) {
+                console[k] = (...a) => lines.push([k, ...a])
+            }
+            try {
+                assert.strict.deepStrictEqual([undefined, null, {}, [], 'x', new Map(), revoked.proxy].map((v) => w.getOptReader('t', v).opt), ['absent', 'absent', 'object', 'invalid', 'invalid', 'invalid', 'unreadable'])
+                let n = 0
+                let o = {
+                    get a() {
+                        n++
+                        return n
+                    },
+                    get b() {
+                        throw new Error('x')
+                    },
+                    c: null,
+                    debug: true,
+                }
+                let rd = w.getOptReader('t', o)
+                assert.strict.deepStrictEqual([rd.read('a'), rd.read('a'), rd.status('a'), n], [1, 1, 'given', 1])
+                assert.strict.deepStrictEqual(['b', 'c', 'zz', 'toString'].map((k) => rd.status(k)), ['unreadable', 'absent', 'absent', 'absent'])
+                assert.strict.deepStrictEqual([rd.read('toString'), rd.debug], [undefined, true])
+            }
+            finally {
+                Object.assign(console, real)
+            }
+            assert.strict.deepStrictEqual(lines, [])
+        })
+
+        it('getClearPathName(s, { sep: \'/\' }).path: 分隔字元轉為/, 不解析..與開頭之./', function() {
+            //R21: toPosix
+            let p = (s) => w.getClearPathName(s, { sep: '/' }).path
+            assert.strict.deepStrictEqual(['a', 'a/b.js', '../a/b.js', '../../dist/a.min.js', '開源/a b.js'].map((s) => p(s.split('/').join(path.sep))), ['a', 'a/b.js', '../a/b.js', '../../dist/a.min.js', '開源/a b.js'])
+        })
+
+        it('isPathInside(基準, 路徑, { includeSelf }): 含本身與否由選項決定; 名稱以..起首之子項在內', function() {
+            //R26: isInside之引數次序為(路徑, 基準), 與本函數相反
+            let base = path.resolve(fdTmp, 'base')
+            assert.strict.deepStrictEqual([w.isPathInside(base, base, { includeSelf: true }), w.isPathInside(base, base)], [true, false])
+            assert.strict.deepStrictEqual([path.join(base, 'a'), path.join(base, '..foo'), path.resolve(base, '..'), `${base}-x`].map((c) => w.isPathInside(base, c, { includeSelf: true })), [true, true, false, false])
+        })
+
+        it('fsTreeFolder(fd, { useLinkKind, useLinkKindUnknown }): 列出全部層, 連結標示linkKind且不走入; 起點為連結者拋錯', function() {
+            //R21/R24: walk以linkKind略過連結, 起點為連結時先取實際位置
+            let fd = `${fdTmp}/tree`
+            for (let rel of ['a/b/c.txt', 'z.txt']) {
+                fs.mkdirSync(path.dirname(`${fd}/${rel}`), { recursive: true })
+                fs.writeFileSync(`${fd}/${rel}`, 'x')
+            }
+            fs.mkdirSync(`${fdTmp}/outside`)
+            fs.writeFileSync(`${fdTmp}/outside/o.txt`, 'x')
+            fs.symlinkSync(path.resolve(fdTmp, 'outside'), `${fd}/lnk`, 'junction')
+            let r = w.fsTreeFolder(fd, { useLinkKind: true, useLinkKindUnknown: true }).map((v) => [path.relative(fd, v.path).split(path.sep).join('/'), v.isFolder, v.linkKind])
+            assert.strict.deepStrictEqual(r.sort(), [['a', true, 'none'], ['a/b', true, 'none'], ['a/b/c.txt', false, 'none'], ['lnk', true, 'folder'], ['z.txt', false, 'none']])
+            assert.strict.throws(() => w.fsTreeFolder(`${fd}/lnk`, { useLinkKind: true }), /invalid fd: must be an existing folder/)
+            fs.unlinkSync(`${fd}/lnk`)
+        })
+
+        it('fsCopyFile: 自動建立上層, 位元組原樣; 失敗不拋錯而回{ error }(系統錯誤為帶code之Error, 來源不是檔案為說明字串)', function() {
+            //R21/R24: docsCommon之copyFile把error轉為帶碼之Error
+            let buf = Buffer.from([0, 255, 13, 10, 128])
+            fs.writeFileSync(`${fdTmp}/src.bin`, buf)
+            let r = w.fsCopyFile(`${fdTmp}/src.bin`, `${fdTmp}/x/y/tar.bin`)
+            assert.strict.deepStrictEqual([typeof r.success, r.error], ['string', undefined])
+            assert.strict.ok(fs.readFileSync(`${fdTmp}/x/y/tar.bin`).equals(buf))
+            let e1 = w.fsCopyFile(`${fdTmp}/src.bin`, `${fdTmp}/src.bin/sub/t.bin`).error
+            assert.strict.ok(e1 instanceof Error && typeof e1.code === 'string', String(e1))
+            assert.strict.deepStrictEqual(w.fsCopyFile(`${fdTmp}/none.bin`, `${fdTmp}/t.bin`), { error: 'invalid fpSrc: must be an existing file' })
+        })
+
+        it('fsGetEntryKind: { success: folder|file|link|none }; 判不出者回{ error }(保有code), 不歸為他種', function() {
+            //R18①: 清空前之連結判定
+            let fd = `${fdTmp}/kind`
+            fs.mkdirSync(`${fd}/d`, { recursive: true })
+            fs.writeFileSync(`${fd}/f.txt`, 'x')
+            fs.symlinkSync(path.resolve(fd, 'd'), `${fd}/lnk`, 'junction')
+            assert.strict.deepStrictEqual(['d', 'f.txt', 'lnk', 'zz'].map((n) => w.fsGetEntryKind(path.resolve(fd, n))), [{ success: 'folder' }, { success: 'file' }, { success: 'link' }, { success: 'none' }])
+            fs.unlinkSync(`${fd}/lnk`)
+            let r = withLstatFail(`${fd}/d`, 'EACCES', () => w.fsGetEntryKind(path.resolve(fd, 'd')))
+            assert.strict.ok(r.success === undefined && r.error instanceof Error && r.error.code === 'EACCES', JSON.stringify(r))
+        })
+
+        it('fsRealPath: 既有者為實際位置, 不存在者以最深之既存上層接回其餘段; 取不到回null', function() {
+            //R24: 重疊判定以實際位置再判一次, null即拒絕
+            let fd = path.resolve(fdTmp, 'real')
+            fs.mkdirSync(`${fd}/d`, { recursive: true })
+            fs.symlinkSync(path.join(fd, 'd'), `${fd}/lnk`, 'junction')
+            let base = fs.realpathSync.native(fd)
+            assert.strict.deepStrictEqual([w.fsRealPath(path.join(fd, 'lnk')), w.fsRealPath(path.join(fd, 'lnk', 'no', 'x'))], [path.join(base, 'd'), path.join(base, 'd', 'no', 'x')])
+            fs.unlinkSync(`${fd}/lnk`)
+            assert.strict.deepStrictEqual(w.fsRealPath(''), null)
+        })
+
+        it('delay(ms, { useSync: true }): 同步等待至少該時間後返回', function() {
+            //R18②: cleanFolderStrict之重試間隔(呼叫端為同步API)
+            let t0 = process.hrtime.bigint()
+            w.delay(60, { useSync: true })
+            let ms = Number(process.hrtime.bigint() - t0) / 1e6
+            assert.strict.ok(ms >= 55, `只等待${ms}ms`)
+        })
+
+        it('str2b64: 等同Buffer之utf8轉base64(含非ASCII、NUL、換行與大型字串); 無法轉換(落單之代理字元)回空字串', function() {
+            //R7: inner程式碼轉base64; 空字串由rollupWorkerCore拒絕
+            for (let s of ['a', '中文😀\0\r\n`$\\', 'x'.repeat(3) + '界'.repeat(100000)]) {
+                assert.strict.ok(w.str2b64(s) === Buffer.from(s, 'utf8').toString('base64'), JSON.stringify(s.slice(0, 20)))
+            }
+            assert.strict.deepStrictEqual(w.str2b64('a\uD800b'), '')
         })
     })
 })

@@ -1,5 +1,6 @@
 import os from 'os'
 import { Worker } from 'worker_threads'
+import { rejectWpt, isPathStr, snapOpt } from './wptCommon.mjs'
 
 
 /**
@@ -23,8 +24,8 @@ import { Worker } from 'worker_threads'
  * 不適用:I/O 密集任務(讀檔、網路請求),這類用單執行緒 Promise 並行即可,開 worker 反而多付啟動與傳輸成本
  *
  * @param {String|URL} fpWorker 輸入 worker entry 之 file URL(建議 new URL('./xxx_worker.mjs', import.meta.url))或絕對路徑字串
- * @param {Array} jobs 輸入工作陣列,每個 job 經 postMessage 結構化複製傳入 worker
- * @param {Object} [opt={}] 輸入設定物件,預設 {}
+ * @param {Array} jobs 輸入工作陣列(非陣列即 reject,WPT_INVALID_JOBS),每個 job 經 postMessage 結構化複製傳入 worker
+ * @param {Object} [opt={}] 輸入設定物件,給了而非一般物件(陣列、函數、字串等)或不可讀者視為未給,預設 {}
  * @param {Integer} [opt.takeLimit=os.availableParallelism()-1] 輸入同時 worker 數正整數,至少 1,預設 os.availableParallelism()-1
  * @param {*} [opt.initData] 輸入經 workerData 一次性注入每個 worker 的共享唯讀資料,結構化複製,支援 TypedArray
  * @param {Function} [opt.cb=null] 輸入每個 job 完成即時回呼函數,簽名為 cb(r, k),r 為該 job 回傳值、k 為 job 索引,job 失敗時 r 為 undefined(錯誤已印出,不中斷整批);cb 自身拋錯則整批 fail-fast 拋錯,整批結束後不再呼叫,預設 null
@@ -32,6 +33,17 @@ import { Worker } from 'worker_threads'
  * @returns {Promise} 回傳 Promise,resolve 時:opt.returnResult 為 true 回傳 results 陣列(依 job 索引對位),否則回傳 undefined
  */
 async function parfor(fpWorker, jobs, opt = {}) {
+
+    //snapOpt, opt之檢測與快照(帳本R33), 其後只用快照; 無嚴格鍵, 給了而非一般物件或不可讀者視為未給(取其空物件, 不拒)
+    opt = snapOpt(opt).opt
+
+    //check fpWorker、jobs, 先於建立worker: jobs非陣列時length非工作數, 不派出任何工作而永不落定
+    if (!isPathStr(fpWorker) && !(fpWorker instanceof URL)) {
+        return rejectWpt('WPT_INVALID_FPWORKER', 'invalid fpWorker: must be a non-empty string or a URL object')
+    }
+    if (!Array.isArray(jobs)) {
+        return rejectWpt('WPT_INVALID_JOBS', 'invalid jobs: must be an array')
+    }
 
     let takeLimit = Number.isInteger(opt.takeLimit) && opt.takeLimit > 0 ? opt.takeLimit : Math.max(os.availableParallelism() - 1, 1)
     let initData = opt.initData

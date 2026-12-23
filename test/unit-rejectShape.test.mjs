@@ -14,6 +14,7 @@ import rollupWorkerCore from '../src/rollupWorkerCore.mjs'
 import rollupParfor from '../src/rollupParfor.mjs'
 import rollupFiles from '../src/rollupFiles.mjs'
 import { cleanFolderStrict } from '../src/buildCheck.mjs'
+import wsemip from '../src/wsemip.umd.js'
 
 
 //規格(規則帳本R19): 本套件自行拒絕或拋出之錯誤一律為Error物件(有堆疊)並帶WPT_碼, 訊息文字維持既有字串(w-pksupdate之固定字串清單依此比對);
@@ -57,7 +58,7 @@ let assertShape = (e, code, msg, label) => {
     assert.strict.ok(e instanceof Error, `${label}: 拒絕值非Error物件(typeof ${typeof e}): ${String(e)}`)
     assert.strict.deepStrictEqual(e.code, code, `${label}: code`)
     if (typeof msg === 'string') {
-        assert.strict.deepStrictEqual(e.message, msg, `${label}: 訊息文字須與原字串逐字相同`)
+        assert.strict.deepStrictEqual(e.message, msg, `${label}: 訊息文字須與所列之固定字串逐字相同`)
     }
     else {
         assert.strict.ok(msg.test(e.message), `${label}: 訊息[${e.message}]不符${msg}`)
@@ -150,32 +151,33 @@ let rollup = async (o) => {
     let sites = [
         { id: 1, code: 'WPT_INVALID_FDTAR', msg: () => `invalid opt.fdTar[${fpFile}]: not a folder and can not be created`, run: () => rollupFile({ fn: 'fxFun.mjs', fdSrc: fdFx, fdTar: fpFile, bLog: false }) },
         { id: 2, code: 'WPT_INVALID_FDSRC', msg: () => `invalid opt.fdSrc[${fpFile}]: not a folder`, run: () => rollupFile({ fn: 'fxFun.mjs', fdSrc: fpFile, bLog: false }) },
-        { id: 3, code: 'WPT_INVALID_FPSRC', msg: () => `invalid fpSrc: ${fpNoSrc}`, run: () => rollupFile({ fn: 'noSuchFile.mjs', fdSrc: fdFx, bLog: false }) },
+        { id: 3, code: 'WPT_INVALID_FPSRC', msg: () => 'invalid opt.fn: must be an existing file in opt.fdSrc', run: () => rollupFile({ fn: 'noSuchFile.mjs', fdSrc: fdFx, bLog: false }) },
         { id: 4, code: 'WPT_MULTI_OUTPUT', msg: () => /^return-code mode of rollupFile can not output multiple files: temp-[A-Za-z0-9]+, extra\.txt$/, run: runMultiOutput }, //首項為回傳模式內部以隨機id命名之chunk(R14), 其後為注入之extra.txt
-        { id: 5, code: 'WPT_INVALID_NAME', msg: () => 'invalid opt.name', run: () => rollupCode('export default 1', { bLog: false }) },
-        { id: 6, code: 'WPT_INVALID_NAME', msg: () => 'invalid opt.name', run: () => rollupWorker({ bLog: false }) },
-        { id: 7, code: 'WPT_INVALID_NAME', msg: () => 'invalid opt.name', run: () => rollupParfor({ bLog: false }) },
-        { id: 8, code: 'WPT_INVALID_NAME', msg: () => 'invalid opt.name', run: () => rollupWorkerCore({ bLog: false }) },
-        { id: 9, code: 'WPT_INVALID_FPSRC', msg: () => 'opt.fpSrc is not file', run: () => rollupWorker({ name: 'x', fpSrc: fpNoSrc, fpTar: fpOut, bLog: false }) },
-        { id: 10, code: 'WPT_INVALID_FPSRC', msg: () => 'opt.fpSrc is not file', run: () => rollupParfor({ name: 'x', fpSrc: fpNoSrc, fpTar: fpOut, bLog: false }) },
-        { id: 11, code: 'WPT_INVALID_FPSRC', msg: () => 'opt.fpSrc is not file', run: () => rollupWorkerCore({ name: 'x', type: 'function', fpSrc: fpNoSrc, fpTar: fpOut, bLog: false }) },
-        { id: 12, code: 'WPT_INVALID_FPTAR', msg: () => 'invalid opt.fpTar', run: () => rollupWorker({ name: 'x', fpSrc: fpFun, bLog: false }) },
-        { id: 13, code: 'WPT_INVALID_FPTAR', msg: () => 'invalid opt.fpTar', run: () => rollupParfor({ name: 'x', fpSrc: fpFun, bLog: false }) },
-        { id: 14, code: 'WPT_INVALID_FPTAR', msg: () => 'invalid opt.fpTar', run: () => rollupWorkerCore({ name: 'x', type: 'function', fpSrc: fpFun, bLog: false }) },
-        { id: 15, code: 'WPT_INVALID_TYPE', msg: () => `opt.type need to set 'function'`, run: () => rollupParfor({ name: 'x', fpSrc: fpFun, fpTar: fpOut, type: 'object', bLog: false }) },
+        { id: 5, code: 'WPT_INVALID_NAME', msg: () => 'invalid opt.name: must be a non-empty string', run: () => rollupCode('export default 1', { bLog: false }) },
+        { id: 6, code: 'WPT_INVALID_NAME', msg: () => 'invalid opt.name: must be a non-empty string', run: () => rollupWorker({ bLog: false }) },
+        { id: 7, code: 'WPT_INVALID_NAME', msg: () => 'invalid opt.name: must be a non-empty string', run: () => rollupParfor({ bLog: false }) },
+        { id: 8, code: 'WPT_INVALID_NAME', msg: () => 'invalid opt.name: must be a non-empty string', run: () => rollupWorkerCore({ bLog: false }) },
+        { id: 9, code: 'WPT_INVALID_FPSRC', msg: () => 'invalid opt.fpSrc: must be an existing file', run: () => rollupWorker({ name: 'x', fpSrc: fpNoSrc, fpTar: fpOut, bLog: false }) },
+        { id: 10, code: 'WPT_INVALID_FPSRC', msg: () => 'invalid opt.fpSrc: must be an existing file', run: () => rollupParfor({ name: 'x', fpSrc: fpNoSrc, fpTar: fpOut, bLog: false }) },
+        { id: 11, code: 'WPT_INVALID_FPSRC', msg: () => 'invalid opt.fpSrc: must be an existing file', run: () => rollupWorkerCore({ name: 'x', type: 'function', fpSrc: fpNoSrc, fpTar: fpOut, bLog: false }) },
+        { id: 12, code: 'WPT_INVALID_FPTAR', msg: () => 'invalid opt.fpTar: must be a non-empty string', run: () => rollupWorker({ name: 'x', fpSrc: fpFun, bLog: false }) },
+        { id: 13, code: 'WPT_INVALID_FPTAR', msg: () => 'invalid opt.fpTar: must be a non-empty string', run: () => rollupParfor({ name: 'x', fpSrc: fpFun, bLog: false }) },
+        { id: 14, code: 'WPT_INVALID_FPTAR', msg: () => 'invalid opt.fpTar: must be a non-empty string', run: () => rollupWorkerCore({ name: 'x', type: 'function', fpSrc: fpFun, bLog: false }) },
+        { id: 15, code: 'WPT_INVALID_TYPE', msg: () => `invalid opt.type: must be 'function'`, run: () => rollupParfor({ name: 'x', fpSrc: fpFun, fpTar: fpOut, type: 'object', bLog: false }) },
         { id: 16, code: 'WPT_IIFE_RUNIN', msg: () => 'formatOut[iife] only supports runin[browser], but runin is [nodejs]', run: () => rollupWorker({ name: 'x', fpSrc: fpFun, fpTar: fpOut, formatOut: 'iife', runin: 'nodejs', bLog: false }) },
         { id: 17, code: 'WPT_IIFE_RUNIN', msg: () => 'formatOut[iife] only supports runin[browser], but runin is [nodejs]', run: () => rollupParfor({ name: 'x', fpSrc: fpFun, fpTar: fpOut, formatOut: 'iife', runin: 'nodejs', bLog: false }) },
         { id: 18, code: 'WPT_IIFE_RUNIN', msg: () => 'formatOut[iife] only supports runin[browser], but runin is [nodejs]', run: () => rollupWorkerCore({ name: 'x', type: 'function', fpSrc: fpFun, fpTar: fpOut, formatOut: 'iife', runin: 'nodejs', bLog: false }) },
-        { id: 19, code: 'WPT_INVALID_FUNNAMES', msg: () => 'invalid opt.funNames', run: () => rollupWorkerCore({ name: 'x', type: 'object', fpSrc: fpFun, fpTar: fpOut, bLog: false }) },
-        { id: 20, code: 'WPT_INVALID_FUNNAMES', msg: () => 'invalid opt.funNames: [1] is not a non-empty string', run: () => rollupWorkerCore({ name: 'x', type: 'object', funNames: ['a', 1], fpSrc: fpFun, fpTar: fpOut, bLog: false }) },
-        { id: 21, code: 'WPT_FUNNAMES_RESERVED', msg: () => `opt.funNames[emit] is reserved by the returned object(EventEmitter): ${reservedList}`, run: () => rollupWorkerCore({ name: 'x', type: 'object', funNames: ['emit'], fpSrc: fpFun, fpTar: fpOut, bLog: false }) },
+        { id: 19, code: 'WPT_INVALID_FUNNAMES', msg: () => 'invalid opt.funNames: must be a non-empty array of non-empty strings', run: () => rollupWorkerCore({ name: 'x', type: 'object', fpSrc: fpFun, fpTar: fpOut, bLog: false }) },
+        { id: 20, code: 'WPT_INVALID_FUNNAMES', msg: () => 'invalid opt.funNames[1]: must be a non-empty string', run: () => rollupWorkerCore({ name: 'x', type: 'object', funNames: ['a', 1], fpSrc: fpFun, fpTar: fpOut, bLog: false }) },
+        { id: 21, code: 'WPT_FUNNAMES_RESERVED', msg: () => `invalid opt.funNames[0]: must not be a name reserved by the returned object(EventEmitter): ${reservedList}`, run: () => rollupWorkerCore({ name: 'x', type: 'object', funNames: ['emit'], fpSrc: fpFun, fpTar: fpOut, bLog: false }) },
         { id: 22, code: 'WPT_EVNAMES_UNSUPPORTED', msg: () => 'opt.evNames only supports type[function] with execFunctionByInstance[false], but type is [object] and execFunctionByInstance is [true]', run: () => rollupWorkerCore({ name: 'x', type: 'object', funNames: ['a'], evNames: ['tick'], fpSrc: fpFun, fpTar: fpOut, bLog: false }) },
-        { id: 23, code: 'WPT_INVALID_EVNAMES', msg: () => 'invalid opt.evNames: [1] is not a non-empty string', run: () => rollupWorkerCore({ name: 'x', type: 'function', execFunctionByInstance: false, funNames: ['go'], evNames: [1], fpSrc: fpFun, fpTar: fpOut, bLog: false }) },
+        { id: 23, code: 'WPT_INVALID_EVNAMES', msg: () => 'invalid opt.evNames[0]: must be a non-empty string', run: () => rollupWorkerCore({ name: 'x', type: 'function', execFunctionByInstance: false, funNames: ['go'], evNames: [1], fpSrc: fpFun, fpTar: fpOut, bLog: false }) },
         { id: 24, code: 'WPT_NO_DEFAULT_EXPORT', msg: () => 'module[fxNamed.mjs] has no default export, type[function] requires a default export, exports[fxNamed]', run: () => rollupWorkerCore({ name: 'x', type: 'function', fpSrc: fpNamed, bReturnCode: true, runin: 'nodejs', bLog: false }) },
         { id: 25, code: 'WPT_NO_EXPORT', msg: () => 'module[fxNoExport.mjs] has no export, type[object] requires a default export or named exports', run: () => rollupWorkerCore({ name: 'x', type: 'object', funNames: ['a'], fpSrc: fpNoExport, bReturnCode: true, runin: 'nodejs', bLog: false }) },
         { id: 26, code: 'WPT_INNER_SYNTAX', msg: () => 'inner of worker[fxFun.mjs] has syntax error: injected', run: runInnerSyntax },
         { id: 27, code: 'WPT_PARFOR_NO_CB', msg: () => 'cb is not a function, need to set opt.returnResult to true', run: runParforProduct },
         { id: 29, code: 'WPT_INVALID_FNS', msg: () => 'invalid opt.fns: need a file name string or an array of file name strings', run: () => rollupFiles({ fdSrc: fdFx, fdTar: fdKeep, bLog: false }) },
+        { id: 30, code: 'WPT_INVALID_OPT', msg: () => 'invalid opt: must be a readable object', run: () => rollupFile([]) }, //其餘入口與無效值見unit-optCheck
     ]
 
     //站點29(審計發現之間接站點: 原由wsemip之pmSeries以字串'rs is not an array or object'拒絕, 且已先清空fdTar): 須於清空前拒絕, fdTar內既有檔不得被動
@@ -183,9 +185,9 @@ let rollup = async (o) => {
         assert.strict.deepStrictEqual(fs.readFileSync(path.resolve(fdKeep, 'stale.js'), 'utf8'), 'stale')
     })
 
-    //訊息文字鎖定(行為鎖定, 修前即綠): 站點仍須reject, 且訊息文字與原字串逐字相同(w-pksupdate之固定字串清單依此比對); 值為字串或Error皆取其文字
+    //訊息文字鎖定(行為鎖定, 修前即綠): 站點仍須reject, 且訊息文字為固定字串(2026-12-23起依輸入參數之檢測機制V19、V20改寫: 寫明應為何種, 不含傳入之值); 值為字串或Error皆取其文字
     for (let s of sites) {
-        it(`站點${s.id}(${s.code}): 仍reject且訊息文字與原字串逐字相同`, function() {
+        it(`站點${s.id}(${s.code}): 仍reject且訊息文字為所列之固定字串`, function() {
             let r = res[s.id]
             assert.strict.ok(r, `站點${s.id}未執行`)
             assert.strict.deepStrictEqual(r.ok, false, `站點${s.id}應reject`)
@@ -365,12 +367,12 @@ describe('cleanFolderStrict之錯誤訊息(規則帳本R19④)', function() {
         assertShape(r2.e, 'WPT_CLEAN_FOLDER', `can not clean folder[${lk}]: target is a symbolic link or junction, not a folder`, '連結')
     })
 
-    //前置lstat檢查(目標已存在與否): 非ENOENT之錯誤亦須為帶碼Error(原樣拋出原始fs錯誤則無WPT碼、無絕對路徑格式; POSIX下上層為檔案之lstat為ENOTDIR, 專案CI為ubuntu)
-    it('前置lstat檢查失敗(ENOTDIR、EACCES等非ENOENT)亦為帶碼Error, 帶code與syscall、cause為原錯誤, 且不呼叫w', function() {
+    //前置種類判定(內附wsemip之fsGetEntryKind)失敗: 亦須為帶碼Error(原樣拋出原始fs錯誤則無WPT碼、無絕對路徑格式)
+    it('前置種類判定失敗(EACCES、EPERM、EBUSY等非不存在)亦為帶碼Error, 帶code、cause為wsemip回報之錯誤, 且不呼叫w', function() {
         let target = './test/_tmp/rejectShape-clean/lst/sub'
         let abs = path.resolve(target)
         let real = fs.lstatSync
-        for (let code of ['ENOTDIR', 'EACCES', 'EPERM']) {
+        for (let code of ['EACCES', 'EPERM', 'EBUSY']) {
             let err = mkErr(code, `${code}: injected, lstat '${abs}'`, { syscall: 'lstat' })
             let calls = 0
             let w = {
@@ -393,18 +395,28 @@ describe('cleanFolderStrict之錯誤訊息(規則帳本R19④)', function() {
                 fs.lstatSync = real
             }
             assert.strict.deepStrictEqual(r.ok, false, code)
-            assertShape(r.e, 'WPT_CLEAN_FOLDER', `can not clean folder[${abs}]: code[${code}] syscall[lstat]`, `lstat ${code}`)
-            assert.strict.deepStrictEqual(r.e.cause, err)
+            assertShape(r.e, 'WPT_CLEAN_FOLDER', `can not clean folder[${abs}]: code[${code}]`, `lstat ${code}`)
+            assert.strict.ok(r.e.cause instanceof Error && r.e.cause.code === code, 'cause')
             assert.strict.deepStrictEqual(calls, 0, '前置檢查失敗不得呼叫w.fsCleanFolder')
         }
     })
 
-    it('路徑含NUL(真實lstat拋ERR_INVALID_ARG_VALUE)與無原型物件之輸入: 亦為帶碼Error, 格式化不因轉字串而先拋錯', function() {
+    //上層為檔案: 目標不可能存在(POSIX之lstat為ENOTDIR, Windows為ENOENT), 由清空步驟之建立失敗拒絕
+    it('上層為檔案(內附wsemip實跑): 帶碼Error且帶fs錯誤碼, 該檔不動', function() {
+        let fp = path.resolve(fdT, 'parent-file.txt')
+        fs.writeFileSync(fp, 'KEEP')
+        let target = path.resolve(fp, 'sub')
+        let r = throwsOf(() => cleanFolderStrict(wsemip, target, { retries: 1, delay: 1 }))
+        assert.strict.deepStrictEqual(r.ok, false)
+        assertShape(r.e, 'WPT_CLEAN_FOLDER', /^can not clean folder\[.+sub\]: code\[(ENOTDIR|ENOENT|EEXIST)\] attempts\[\d\]$/, '上層為檔案')
+        assert.strict.deepStrictEqual(fs.readFileSync(fp, 'utf8'), 'KEEP')
+    })
+
+    it('路徑含NUL與無原型物件之輸入: 亦為帶碼Error, 格式化不因轉字串而先拋錯', function() {
         let w = { fsCleanFolder: () => ({ success: 'x' }) }
         let r1 = throwsOf(() => cleanFolderStrict(w, 'a\0b'))
         assert.strict.deepStrictEqual(r1.ok, false)
-        assertShape(r1.e, 'WPT_CLEAN_FOLDER', /^can not clean folder\[.+\]: code\[ERR_INVALID_ARG_VALUE\]/, 'NUL')
-        assert.strict.ok(r1.e.cause instanceof Error)
+        assertShape(r1.e, 'WPT_CLEAN_FOLDER', 'can not clean folder[a\0b]: path must be a non-empty string', 'NUL')
         let r2 = throwsOf(() => cleanFolderStrict(w, Object.create(null)))
         assert.strict.deepStrictEqual(r2.ok, false)
         assertShape(r2.e, 'WPT_CLEAN_FOLDER', 'can not clean folder[[object Object]]: path must be a non-empty string', '無原型物件')

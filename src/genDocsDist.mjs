@@ -1,28 +1,9 @@
 import fs from 'fs'
 import path from 'path'
+import w from './wsemip.umd.js'
 import cleanFolder from './cleanFolder.mjs'
 import { wptError } from './wptCommon.mjs'
 import { isInside, walk, copyFile, readOpt } from './docsCommon.mjs'
-
-
-//realPath, 路徑之真實位置: 取已存在之最深上層之realpath再接回其餘段(連結解開後才判定重疊, 目標不存在時亦可用)
-function realPath(p) {
-    let rest = []
-    let cur = p
-    while (true) {
-        try {
-            return path.join(fs.realpathSync.native(cur), ...rest.reverse())
-        }
-        catch (e) {
-            let up = path.dirname(cur)
-            if (up === cur) {
-                return p
-            }
-            rest.push(path.basename(cur))
-            cur = up
-        }
-    }
-}
 
 
 /**
@@ -38,11 +19,11 @@ function realPath(p) {
  *
  * 路徑相對於cwd（發布列一律於套件根執行）。結果同時以console.log印出一行摘要。
  *
- * opt本身為undefined或null視為未給；其他非一般物件（字串、數字、布林、陣列）拋錯。opt各鍵為undefined或null取預設；給了而型別不符者視為未給、改用預設（不拋錯），
+ * opt本身為undefined或null視為未給；其他非一般物件（字串、數字、布林、陣列、函數、類別實例、Map）拋錯。只讀opt之自有屬性，各鍵為undefined或null取預設；fdTar給了而無效（空字串、非字串、含NUL字元、讀取拋錯）拋錯，其餘之鍵給了而型別不符者視為未給、改用預設（不拋錯），
  * opt.debug為true時另於warnings說明（'invalid opt.鍵: must be 種類, using default'，不含傳入之值）。
  *
- * 失敗即拋錯（Error物件，帶code），且先於任何寫入：opt為非一般物件為'WPT_DOCS_INVALID_OPT'；dist不存在或不是資料夾為'WPT_DOCS_DIST_NOT_FOUND'；
- * dist內沒有任何檔案為'WPT_DOCS_DIST_EMPTY'；目標與來源重疊為'WPT_DOCS_PATH_OVERLAP'。清空目標失敗為cleanFolder之'WPT_CLEAN_FOLDER'（此時目標可能已部分清空）。
+ * 失敗即拋錯（Error物件，帶code），且先於任何寫入：opt為非一般物件、opt.fdTar無效為'WPT_DOCS_INVALID_OPT'；dist不存在或不是資料夾為'WPT_DOCS_DIST_NOT_FOUND'；
+ * dist內沒有任何檔案為'WPT_DOCS_DIST_EMPTY'；目標與來源重疊為'WPT_DOCS_PATH_OVERLAP'；目標或來源之實際位置取不到（如磁碟不存在）為'WPT_CLEAN_FOLDER'。清空目標失敗為cleanFolder之'WPT_CLEAN_FOLDER'（此時目標可能已部分清空）；複製失敗帶原fs錯誤碼（如'EBUSY'）。
  *
  * @param {Object} [opt={}] 輸入設定物件，預設{}
  * @param {String} [opt.fdDist='./dist/'] 輸入發布檔來源資料夾路徑字串，預設'./dist/'
@@ -62,9 +43,9 @@ function realPath(p) {
 function genDocsDist(opt = {}) {
 
     //check opt
-    let { strOpt, bolOpt, msgs } = readOpt(opt)
+    let { strOpt, bolOpt, pathOpt, msgs } = readOpt(opt)
     let fdDistRaw = strOpt('fdDist', './dist/')
-    let fdTarRaw = strOpt('fdTar', './docs/dist/')
+    let fdTarRaw = pathOpt('fdTar', './docs/dist/')
     let bLog = bolOpt('bLog', true)
 
     //絕對路徑於進入時即固定, 避免之後cwd改變
@@ -92,8 +73,12 @@ function genDocsDist(opt = {}) {
     }
 
     //目標與來源不得互相包含(含相同): 目標在來源內會把產物寫進dist, 來源在目標內則清空目標會刪掉來源; 另以連結解開後之位置再判定一次
-    let realDist = realPath(fdDist)
-    let realTar = realPath(fdTar)
+    //fsRealPath, 取最深之既存上層之實際位置再接回其餘段(目標不存在時亦可用, 懸空連結解到其指向); 取不到(如磁碟不存在、無權限)回null, 無從證明不重疊即不清空
+    let realDist = w.fsRealPath(fdDist)
+    let realTar = w.fsRealPath(fdTar)
+    if (realDist === null || realTar === null) {
+        throw wptError('WPT_CLEAN_FOLDER', `can not clean folder[${fdTar}]: the real location of ${realTar === null ? 'it' : `source folder[${fdDist}]`} can not be resolved`)
+    }
     if (isInside(fdTar, fdDist) || isInside(realTar, realDist)) {
         throw wptError('WPT_DOCS_PATH_OVERLAP', `opt.fdTar[${fdTar}] must not be inside source folder[${fdDist}]`)
     }

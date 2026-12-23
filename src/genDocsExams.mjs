@@ -65,10 +65,10 @@ function decodePath(s) {
  * 套件名取自package.json之name。複製只增不刪，不清空任何目標資料夾（docs由各專案之建置腳本先清空）；相同路徑之檔會被覆蓋。
  * 不跟進連結（符號連結、junction），遇到則略過並列入warnings。結果同時以console.log印出。
  *
- * opt本身為undefined或null視為未給；其他非一般物件（字串、數字、布林、陣列）拋錯。opt各鍵為undefined或null取預設；給了而型別不符者視為未給、改用預設（不拋錯），
+ * opt本身為undefined或null視為未給；其他非一般物件（字串、數字、布林、陣列、函數、類別實例、Map）拋錯。只讀opt之自有屬性，各鍵為undefined或null取預設；fdTar、fdTarDist給了而無效（空字串、非字串、含NUL字元、讀取拋錯）拋錯，其餘之鍵給了而型別不符者視為未給、改用預設（不拋錯），
  * opt.debug為true時另於warnings說明（'invalid opt.鍵: must be 種類, using default'，不含傳入之值）。
  *
- * 失敗即拋錯（Error物件，帶code），且先於任何寫入：opt為非一般物件為'WPT_DOCS_INVALID_OPT'；package.json讀不到或無name為'WPT_DOCS_INVALID_PKG'；
+ * 失敗即拋錯（Error物件，帶code），且先於任何寫入：opt為非一般物件、opt.fdTar或opt.fdTarDist無效為'WPT_DOCS_INVALID_OPT'；package.json讀不到或無name為'WPT_DOCS_INVALID_PKG'；
  * fdSrc（非空字串時）或files內之檔不存在為'WPT_DOCS_SRC_NOT_FOUND'；目標資料夾位於來源資料夾之內為'WPT_DOCS_PATH_OVERLAP'。
  * 無法改寫之網址（網址含樣板變數、無檔案路徑、無法解碼、路徑非單純之/dist/檔案、擁有者不明）不拋錯，保留原網址並列入warnings。
  *
@@ -100,23 +100,16 @@ function decodePath(s) {
  */
 function genDocsExams(opt = {}) {
 
-    //check opt: opt為undefined或null視為未給; 其他非一般物件無效(規格輸入參數之檢測機制V4); 各鍵給了而不屬該鍵種類者視為未給, 改用預設(K3); opt.debug為true時於warnings說明(固定詞彙, 不含傳入之值, K9)
-    let { opt: optIn, msgs: optMsgs, strOpt, arrOpt, bolOpt, bad } = readOpt(opt)
-    opt = optIn
+    //check opt: opt為undefined或null視為未給; 其他非一般物件無效(規格輸入參數之檢測機制V4); fdTar、fdTarDist給了而無效即拋錯(決定寫入之位置與改寫之依據, 規格§11), 其餘各鍵給了而不屬該鍵種類者視為未給, 改用預設(K3); opt.debug為true時於warnings說明(固定詞彙, 不含傳入之值, K9)
+    let { msgs: optMsgs, readKey, strOpt, arrOpt, bolOpt, pathOpt } = readOpt(opt)
 
     //fdSrc為字串類(可空): ''表示無範例頁; 型別不符退預設
-    let fdSrcRaw = './examples/'
-    if (typeof opt.fdSrc === 'string') {
-        fdSrcRaw = opt.fdSrc
-    }
-    else if (opt.fdSrc !== undefined && opt.fdSrc !== null) {
-        bad('fdSrc', 'a string')
-    }
+    let fdSrcRaw = readKey('fdSrc', './examples/', (v) => typeof v === 'string', 'a string')
     let bExam = fdSrcRaw !== ''
     let files = arrOpt('files', null)
-    let fdTarRaw = strOpt('fdTar', './docs/examples/')
+    let fdTarRaw = pathOpt('fdTar', './docs/examples/')
     let fdDistRaw = strOpt('fdDist', './dist/')
-    let fdTarDistRaw = strOpt('fdTarDist', './docs/dist/')
+    let fdTarDistRaw = pathOpt('fdTarDist', './docs/dist/')
     let fnPksRaw = strOpt('fnPks', './package.json')
     let keepCdn = arrOpt('keepCdn', ['w-demores'])
     let extsText = arrOpt('extsText', ['.html', '.htm', '.js', '.mjs', '.css']).map((s) => s.toLowerCase())

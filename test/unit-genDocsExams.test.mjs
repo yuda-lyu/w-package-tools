@@ -174,9 +174,9 @@ describe('genDocsExams: 範例頁自給自足(規則帳本R21)', function() {
         let nonEmptyStr = 'a non-empty string'
         let arrStr = 'an array of non-empty strings'
         let cases = [
-            ['fdTar', '1', nonEmptyStr], ['fdTar', '\'\'', nonEmptyStr], ['fdTar', 'null', null], ['fdDist', '{}', nonEmptyStr], ['fdTarDist', '[\'SECRET-VALUE\']', nonEmptyStr], ['fnPks', '\'\'', nonEmptyStr],
+            ['fdTar', 'null', null], ['fdTarDist', 'null', null], ['fdDist', '{}', nonEmptyStr], ['fnPks', '\'\'', nonEmptyStr], //fdTar、fdTarDist給了而無效即拋錯, 見unit-optCheck
             ['fdSrc', '5', 'a string'], ['fdSrc', 'null', null],
-            ['files', '\'a.html\'', arrStr], ['files', '[1]', arrStr], ['files', 'null', null], ['keepCdn', 'null', null], ['keepCdn', '\'w-demores\'', arrStr], ['keepCdn', '[\'wsemi\', \'\']', arrStr], ['extsText', '\'.html\'', arrStr],
+            ['files', '\'a.html\'', arrStr], ['files', '[1]', arrStr], ['files', 'null', null], ['keepCdn', 'null', null], ['keepCdn', '(() => { let p = Proxy.revocable([], {}); p.revoke(); return p.proxy })()', arrStr], ['keepCdn', '\'w-demores\'', arrStr], ['keepCdn', '[\'wsemi\', \'\']', arrStr], ['extsText', '\'.html\'', arrStr],
             ['bInplace', '0', 'a boolean'], ['bInplace', 'null', null],
             ['bLog', '1', 'a boolean'], ['bLog', 'null', null], ['debug', '1', null],
         ]
@@ -1026,7 +1026,7 @@ describe('genDocsExams: 範例頁自給自足(規則帳本R21)', function() {
             for (let bad of ['secret-x', 5, true, [], [1], () => 1]) {
                 //規格V4: 其他非一般物件無效; V19格式; K9不回顯輸入值
                 let r = throwsOf(() => genDocsExams(bad))
-                assertErr(r, 'WPT_DOCS_INVALID_OPT', /^invalid opt: must be an object$/)
+                assertErr(r, 'WPT_DOCS_INVALID_OPT', /^invalid opt: must be a readable object$/)
             }
             assert.strict.deepStrictEqual(snap(dir), before)
         })

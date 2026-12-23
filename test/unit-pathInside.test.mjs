@@ -307,7 +307,7 @@ describe('路徑是否在基準夾內以分段判定(規則帳本R26)', function
             }
             else if (want === 'NO_DRIVE') {
                 //R26: 他磁碟之目標判為不重疊, 因而走到寫檔步驟(磁碟不存在而建立資料夾失敗)
-                assert.strict.deepStrictEqual([r.thrown && r.e.code, r.thrown && r.e.syscall], ['ENOENT', 'mkdir'], showErr(r))
+                assert.strict.deepStrictEqual([r.thrown && r.e.code, r.thrown && r.e.message], ['ENOENT', `can not copy file[${path.join(fdSrc, 'a.html')}] to [${path.join(t, 'a.html')}]: code[ENOENT]`], showErr(r))
                 assert.strict.deepStrictEqual(snap(d), before0)
             }
             else {

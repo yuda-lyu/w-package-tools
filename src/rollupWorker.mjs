@@ -6,7 +6,7 @@ import w from './wsemip.umd.js'
 // import rollupWebWorker from './rollupWebWorker.mjs'
 import rollupWorkerCore from './rollupWorkerCore.mjs'
 import rollupCode from './rollupCode.mjs'
-import { rejectWpt, rmTempFile } from './wptCommon.mjs'
+import { rejectWpt, rmTempFile, isPathStr, msgOptPath, snapOpt } from './wptCommon.mjs'
 
 
 function mergeNodejs(fpSrcNW) {
@@ -98,16 +98,23 @@ function mergeCore(runin, fpSrcNW, fpSrcWW) {
  */
 async function rollupWorker(opt = {}) {
 
+    //snapOpt, opt之檢測與快照(帳本R33), 其後只用快照
+    let so = snapOpt(opt)
+    if (!so.ok) {
+        return rejectWpt('WPT_INVALID_OPT', so.msg)
+    }
+    opt = so.opt
+
     //name
     let name = _.get(opt, 'name', null)
     if (!w.isestr(name)) {
-        return rejectWpt('WPT_INVALID_NAME', 'invalid opt.name')
+        return rejectWpt('WPT_INVALID_NAME', msgOptPath('name'))
     }
 
     //fpSrc
     let fpSrc = _.get(opt, 'fpSrc', null)
     if (!w.fsIsFile(fpSrc)) {
-        return rejectWpt('WPT_INVALID_FPSRC', 'opt.fpSrc is not file')
+        return rejectWpt('WPT_INVALID_FPSRC', 'invalid opt.fpSrc: must be an existing file')
     }
 
     //fn
@@ -115,8 +122,8 @@ async function rollupWorker(opt = {}) {
 
     //fpTar
     let fpTar = _.get(opt, 'fpTar', null)
-    if (!w.isestr(fpTar)) {
-        return rejectWpt('WPT_INVALID_FPTAR', 'invalid opt.fpTar')
+    if (!isPathStr(fpTar)) {
+        return rejectWpt('WPT_INVALID_FPTAR', msgOptPath('fpTar'))
     }
 
     //nameDistType

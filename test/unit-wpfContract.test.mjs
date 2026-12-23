@@ -1,7 +1,9 @@
 import fs from 'fs'
 import assert from 'assert'
+import EventEmitter from 'eventemitter3'
 import wpf from '../src/wpf.umd.js'
 import pmSeries from '../src/wpf_pmSeries.umd.js'
+import evEmit from '../src/wpf_evEmit.umd.js'
 
 
 //本檔守的是「rollupParfor 模板內嵌之 wpf(src/wpf.umd.js、src/wpf_pmSeries.umd.js,與 wsemip 為不同之 bundle,版本獨立)」,
@@ -108,6 +110,38 @@ describe('rollupParfor模板內嵌之wpf之契約守門(規則帳本R18、R4)', 
         assert.strict.deepStrictEqual(ran, [0, 1])
         await delay(30)
         assert.strict.deepStrictEqual(ran, [0, 1], 'reject後不得再派發')
+    })
+
+    it('wpf_evEmit(worker模板之emitEv, 規則帳本R34): 對eventemitter3依序派發, 監聽者拋錯不外拋且其餘照收, 錯誤交error監聽者; 無error監聽者時console.error一行安全摘要; 無監聽者回false', function() {
+        let opt = { tag: 'w-package-tools worker' }
+        let lines = []
+        let real = console.error
+        console.error = (...a) => lines.push(a)
+        try {
+            let run = (bErr) => {
+                let ev = new EventEmitter()
+                let log = []
+                if (bErr) {
+                    ev.on('error', (e) => log.push(['error', e.fun, e.name, e.msg.message, e.args]))
+                }
+                ev.on('tick', () => {
+                    throw new Error('SECRET')
+                })
+                ev.once('tick', (m) => log.push(['once', m]))
+                ev.on('tick', (m) => log.push(['b', m]))
+                evEmit(ev, 'tick', [1], opt)
+                evEmit(ev, 'tick', [2], opt)
+                return log
+            }
+            assert.strict.deepStrictEqual(run(true), [['error', 'listener', 'tick', 'SECRET', [1]], ['once', 1], ['b', 1], ['error', 'listener', 'tick', 'SECRET', [2]], ['b', 2]])
+            assert.strict.deepStrictEqual(lines, [])
+            assert.strict.deepStrictEqual(run(false), [['once', 1], ['b', 1], ['b', 2]])
+            assert.strict.deepStrictEqual([lines.length, lines[0][0], JSON.stringify(lines).includes('SECRET')], [2, '[wsemi w-package-tools worker] listener threw', false])
+            assert.strict.deepStrictEqual(['error', 'tick'].map((nm) => evEmit(new EventEmitter(), nm, [1], opt)), [false, false])
+        }
+        finally {
+            console.error = real
+        }
     })
 
     it('pmSeries(parforCore): 依序執行、結果依序、任一reject即以原值reject且不再執行後續', async function() {

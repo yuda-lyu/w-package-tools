@@ -109,9 +109,15 @@ describe('產製API之建置錯誤一律reject(規則帳本R9)', function() {
 
     it('rollupVueToHtml: 建置失敗須reject且不寫出html(否則html引用不存在之產物)', async function() {
         let fpHtml = `${fdTmp}/out-vue/app.html`
+        fs.mkdirSync(path.dirname(fpHtml), { recursive: true })
+        fs.writeFileSync(`${path.dirname(fpHtml)}/keep.txt`, 'keep', 'utf8')
         let { res } = await run(() => rollupVueToHtml(`${fdSrc}/notexist.vue`, fpHtml, {}))
         assert.strict.deepStrictEqual(res.state, 'reject', '建置失敗時應reject, 不得吞錯而resolve')
-        assert.strict.ok(msgOf(res.e).includes('notexist.vue'), `實得: ${msgOf(res.e)}`)
+        //訊息不回顯傳入之路徑, 是哪一檔由錯誤物件之fpSrc得知(帳本R33); 先於清空輸出夾, 其內既有檔不變
+        assert.strict.deepStrictEqual(res.e.code, 'WPT_INVALID_FPSRC')
+        assert.strict.deepStrictEqual(msgOf(res.e), 'invalid src: must be an existing file')
+        assert.strict.deepStrictEqual(res.e.fpSrc, path.resolve(fdSrc, 'notexist.vue'))
+        assert.strict.deepStrictEqual(fs.readFileSync(`${path.dirname(fpHtml)}/keep.txt`, 'utf8'), 'keep', '輸入檔不存在時不得先清空輸出夾')
         assert.strict.ok(!fs.existsSync(fpHtml), '建置失敗時不得寫出html')
     })
 
