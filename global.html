@@ -130,7 +130,7 @@
 
     
 
-    <h4 class="name" id="addVersion"><span class="type-signature"></span>addVersion<span class="signature">(fnPks)</span><span class="type-signature"></span></h4>
+    <h4 class="name" id="addVersion"><span class="type-signature"></span>addVersion<span class="signature">(fnPks<span class="signature-attributes">opt</span>)</span><span class="type-signature"></span></h4>
 
     
 
@@ -140,13 +140,14 @@
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>自動添加package.json內版本補丁號</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>自動添加package.json內版本補丁號</p>
+<p>version須為三段非負整數(如'1.0.0')，否則(段數不符、含預發布或建置標記如'1.0.0-beta.1'、非字串、加1後超出安全整數)拋錯(Error物件，code為'WPT_INVALID_VERSION'，訊息不含原值)且不寫檔</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="addVersion.mjs.html">addVersion.mjs</a>, <a href="addVersion.mjs.html#line11">line 11</a>
+        <a href="addVersion.mjs.html">addVersion.mjs</a>, <a href="addVersion.mjs.html#line13">line 13</a>
     </li></ul></dd>
     
 
@@ -206,6 +207,8 @@
         <th>Type</th>
 
         
+        <th>Attributes</th>
+        
 
         
         <th>Default</th>
@@ -234,16 +237,26 @@
             </td>
 
             
-
-            
-                <td class="default">
+                <td class="attributes">
                 
-                    <code>./package.json</code>
+                    &lt;optional><br>
+                
+
+                
+
                 
                 </td>
             
 
-            <td class="description last"><p>輸入package.json位置路徑字串</p></td>
+            
+                <td class="default">
+                
+                    <code>'./package.json'</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入package.json位置路徑字串，預設'./package.json'</p></td>
         </tr>
 
     
@@ -451,7 +464,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="extractHtml.mjs.html">extractHtml.mjs</a>, <a href="extractHtml.mjs.html#line29">line 29</a>
+        <a href="extractHtml.mjs.html">extractHtml.mjs</a>, <a href="extractHtml.mjs.html#line28">line 28</a>
     </li></ul></dd>
     
 
@@ -1110,46 +1123,6 @@
 
         <tr>
             
-                <td class="name"><code>action</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">String</span>
-
-
-
-            
-            </td>
-
-            
-                <td class="attributes">
-                
-                    &lt;optional><br>
-                
-
-                
-
-                
-                </td>
-            
-
-            
-                <td class="default">
-                
-                    <code>'[]'</code>
-                
-                </td>
-            
-
-            <td class="description last"><p>輸入執行測試腳本action設定字串，預設''</p></td>
-        </tr>
-
-    
-
-        <tr>
-            
                 <td class="name"><code>procHtml</code></td>
             
 
@@ -1218,52 +1191,12 @@
             
                 <td class="default">
                 
-                    <code>''</code>
+                    <code>null</code>
                 
                 </td>
             
 
-            <td class="description last"><p>輸入寫入html之檔案位置字串，預設''</p></td>
-        </tr>
-
-    
-
-        <tr>
-            
-                <td class="name"><code>fpAction</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">String</span>
-
-
-
-            
-            </td>
-
-            
-                <td class="attributes">
-                
-                    &lt;optional><br>
-                
-
-                
-
-                
-                </td>
-            
-
-            
-                <td class="default">
-                
-                    <code>''</code>
-                
-                </td>
-            
-
-            <td class="description last"><p>輸入寫入action之檔案位置字串，預設''</p></td>
+            <td class="description last"><p>輸入寫入html之檔案位置字串，未給(undefined、null)則不寫檔；給了而無效(空字串、非字串、含NUL字元、讀取拋錯)即reject(WPT_INVALID_OPT)，不視為未給，預設null</p></td>
         </tr>
 
     
@@ -1320,16 +1253,16 @@
 <li>不跟進連結（符號連結、junction），遇到則略過並列入warnings。空資料夾不複製。</li>
 </ol>
 <p>路徑相對於cwd（發布列一律於套件根執行）。結果同時以console.log印出一行摘要。</p>
-<p>opt本身為undefined或null視為未給；其他非一般物件（字串、數字、布林、陣列）拋錯。opt各鍵為undefined或null取預設；給了而型別不符者視為未給、改用預設（不拋錯），
+<p>opt本身為undefined或null視為未給；其他非一般物件（字串、數字、布林、陣列、函數、類別實例、Map）拋錯。只讀opt之自有屬性，各鍵為undefined或null取預設；fdTar給了而無效（空字串、非字串、含NUL字元、讀取拋錯）拋錯，其餘之鍵給了而型別不符者視為未給、改用預設（不拋錯），
 opt.debug為true時另於warnings說明（'invalid opt.鍵: must be 種類, using default'，不含傳入之值）。</p>
-<p>失敗即拋錯（Error物件，帶code），且先於任何寫入：opt為非一般物件為'WPT_DOCS_INVALID_OPT'；dist不存在或不是資料夾為'WPT_DOCS_DIST_NOT_FOUND'；
-dist內沒有任何檔案為'WPT_DOCS_DIST_EMPTY'；目標與來源重疊為'WPT_DOCS_PATH_OVERLAP'。清空目標失敗為cleanFolder之'WPT_CLEAN_FOLDER'（此時目標可能已部分清空）。</p></li></ul></dd>
+<p>失敗即拋錯（Error物件，帶code），且先於任何寫入：opt為非一般物件、opt.fdTar無效為'WPT_DOCS_INVALID_OPT'；dist不存在或不是資料夾為'WPT_DOCS_DIST_NOT_FOUND'；
+dist內沒有任何檔案為'WPT_DOCS_DIST_EMPTY'；目標與來源重疊為'WPT_DOCS_PATH_OVERLAP'；目標或來源之實際位置取不到（如磁碟不存在）為'WPT_CLEAN_FOLDER'。清空目標失敗為cleanFolder之'WPT_CLEAN_FOLDER'（此時目標可能已部分清空）；複製失敗帶原fs錯誤碼（如'EBUSY'）。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="genDocsDist.mjs.html">genDocsDist.mjs</a>, <a href="genDocsDist.mjs.html#line62">line 62</a>
+        <a href="genDocsDist.mjs.html">genDocsDist.mjs</a>, <a href="genDocsDist.mjs.html#line43">line 43</a>
     </li></ul></dd>
     
 
@@ -1720,9 +1653,9 @@ genDocsDist({ fdDist: './dist-web/', fdTar: './docs/dist-web/' })</code></pre>
 </ol>
 <p>套件名取自package.json之name。複製只增不刪，不清空任何目標資料夾（docs由各專案之建置腳本先清空）；相同路徑之檔會被覆蓋。
 不跟進連結（符號連結、junction），遇到則略過並列入warnings。結果同時以console.log印出。</p>
-<p>opt本身為undefined或null視為未給；其他非一般物件（字串、數字、布林、陣列）拋錯。opt各鍵為undefined或null取預設；給了而型別不符者視為未給、改用預設（不拋錯），
+<p>opt本身為undefined或null視為未給；其他非一般物件（字串、數字、布林、陣列、函數、類別實例、Map）拋錯。只讀opt之自有屬性，各鍵為undefined或null取預設；fdTar、fdTarDist給了而無效（空字串、非字串、含NUL字元、讀取拋錯）拋錯，其餘之鍵給了而型別不符者視為未給、改用預設（不拋錯），
 opt.debug為true時另於warnings說明（'invalid opt.鍵: must be 種類, using default'，不含傳入之值）。</p>
-<p>失敗即拋錯（Error物件，帶code），且先於任何寫入：opt為非一般物件為'WPT_DOCS_INVALID_OPT'；package.json讀不到或無name為'WPT_DOCS_INVALID_PKG'；
+<p>失敗即拋錯（Error物件，帶code），且先於任何寫入：opt為非一般物件、opt.fdTar或opt.fdTarDist無效為'WPT_DOCS_INVALID_OPT'；package.json讀不到或無name為'WPT_DOCS_INVALID_PKG'；
 fdSrc（非空字串時）或files內之檔不存在為'WPT_DOCS_SRC_NOT_FOUND'；目標資料夾位於來源資料夾之內為'WPT_DOCS_PATH_OVERLAP'。
 無法改寫之網址（網址含樣板變數、無檔案路徑、無法解碼、路徑非單純之/dist/檔案、擁有者不明）不拋錯，保留原網址並列入warnings。</p></li></ul></dd>
     
@@ -3012,7 +2945,7 @@ modifyReadme()</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="parfor.mjs.html">parfor.mjs</a>, <a href="parfor.mjs.html#line34">line 34</a>
+        <a href="parfor.mjs.html">parfor.mjs</a>, <a href="parfor.mjs.html#line35">line 35</a>
     </li></ul></dd>
     
 
@@ -3156,7 +3089,7 @@ modifyReadme()</code></pre>
                 </td>
             
 
-            <td class="description last"><p>輸入工作陣列,每個 job 經 postMessage 結構化複製傳入 worker</p></td>
+            <td class="description last"><p>輸入工作陣列(非陣列即 reject,WPT_INVALID_JOBS),每個 job 經 postMessage 結構化複製傳入 worker</p></td>
         </tr>
 
     
@@ -3196,7 +3129,7 @@ modifyReadme()</code></pre>
                 </td>
             
 
-            <td class="description last"><p>輸入設定物件,預設 {}</p>
+            <td class="description last"><p>輸入設定物件,給了而非一般物件(陣列、函數、字串等)或不可讀者視為未給,預設 {}</p>
                 <h6>Properties</h6>
                 
 
@@ -4384,7 +4317,7 @@ modifyReadme()</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="rollupFile.mjs.html">rollupFile.mjs</a>, <a href="rollupFile.mjs.html#line62">line 62</a>
+        <a href="rollupFile.mjs.html">rollupFile.mjs</a>, <a href="rollupFile.mjs.html#line63">line 63</a>
     </li></ul></dd>
     
 
@@ -4607,12 +4540,12 @@ modifyReadme()</code></pre>
             
                 <td class="default">
                 
-                    <code>''</code>
+                    <code>null</code>
                 
                 </td>
             
 
-            <td class="description last"><p>輸入轉譯檔案至儲存資料夾字串，給定時為寫檔模式(資料夾不存在則建立，為檔案或無法建立則reject)並回傳'finish'；未給時為回傳程式碼模式，於記憶體產出、不寫入任何檔案且不產生sourcemap，回傳轉譯後程式碼字串，預設''</p></td>
+            <td class="description last"><p>輸入轉譯檔案至儲存資料夾字串，給定時為寫檔模式(資料夾不存在則建立，為檔案或無法建立則reject)並回傳'finish'；未給(undefined、null)時為回傳程式碼模式，於記憶體產出、不寫入任何檔案且不產生sourcemap，回傳轉譯後程式碼字串；給了而無效(空字串、非字串、含NUL字元、讀取拋錯)即reject(WPT_INVALID_OPT)，不視為未給，預設null</p></td>
         </tr>
 
     
@@ -5612,12 +5545,12 @@ modifyReadme()</code></pre>
             
                 <td class="default">
                 
-                    <code>''</code>
+                    <code>null</code>
                 
                 </td>
             
 
-            <td class="description last"><p>輸入轉譯檔案至儲存資料夾字串，給定時先清空該資料夾(不存在則建立)，清空失敗(含暫時性占用重試後仍失敗)即reject且不建置；未給時不清空且為回傳程式碼模式，預設''</p></td>
+            <td class="description last"><p>輸入轉譯檔案至儲存資料夾字串，給定時先清空該資料夾(不存在則建立)，清空失敗(含暫時性占用重試後仍失敗)即reject且不建置；未給(undefined、null)時不清空且為回傳程式碼模式；給了而無效(空字串、非字串、含NUL字元、讀取拋錯)即reject(WPT_INVALID_OPT)，不視為未給，預設null</p></td>
         </tr>
 
     
@@ -7556,7 +7489,7 @@ modifyReadme()</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="rollupVueToHtml.mjs.html">rollupVueToHtml.mjs</a>, <a href="rollupVueToHtml.mjs.html#line20">line 20</a>
+        <a href="rollupVueToHtml.mjs.html">rollupVueToHtml.mjs</a>, <a href="rollupVueToHtml.mjs.html#line22">line 22</a>
     </li></ul></dd>
     
 
@@ -7705,7 +7638,7 @@ modifyReadme()</code></pre>
                 </td>
             
 
-            <td class="description last"><p>輸入輸出html的位置字串，並於該目錄下會出現打包後的js檔與map檔，預設'./docs/examples/app.html'</p></td>
+            <td class="description last"><p>輸入輸出html的位置字串，並於該目錄下會出現打包後的js檔與map檔；該目錄會先被清空，故不得為工作目錄或其上層(如只給'app.html')，否則reject(WPT_CLEAN_FOLDER)且不刪除任何檔；給了而無效(空字串、非字串、含NUL字元、以分隔字元結尾、無檔名)即reject(WPT_INVALID_FPTAR)，預設'./docs/examples/app.html'</p></td>
         </tr>
 
     
@@ -7745,7 +7678,7 @@ modifyReadme()</code></pre>
                 </td>
             
 
-            <td class="description last"><p>輸入其他設定物件，預設{}</p>
+            <td class="description last"><p>輸入其他設定物件，給了而非一般物件(陣列、函數、字串等)或不可讀者視為未給，預設{}</p>
                 <h6>Properties</h6>
                 
 
@@ -9060,7 +8993,7 @@ modifyReadme()</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="rollupWorkerCore.mjs.html">rollupWorkerCore.mjs</a>, <a href="rollupWorkerCore.mjs.html#line884">line 884</a>
+        <a href="rollupWorkerCore.mjs.html">rollupWorkerCore.mjs</a>, <a href="rollupWorkerCore.mjs.html#line906">line 906</a>
     </li></ul></dd>
     
 
@@ -10283,7 +10216,7 @@ modifyReadme()</code></pre>
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 17 2026 07:06:05 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 23 2026 19:06:30 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
