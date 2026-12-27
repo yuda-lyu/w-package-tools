@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#addVersion">addVersion</a></li><li><a href="global.html#cleanFolder">cleanFolder</a></li><li><a href="global.html#extractHtml">extractHtml</a></li><li><a href="global.html#genDocsDist">genDocsDist</a></li><li><a href="global.html#genDocsExams">genDocsExams</a></li><li><a href="global.html#getPks">getPks</a></li><li><a href="global.html#getReadme">getReadme</a></li><li><a href="global.html#modifyReadme">modifyReadme</a></li><li><a href="global.html#parfor">parfor</a></li><li><a href="global.html#rollupBabel">rollupBabel</a></li><li><a href="global.html#rollupCode">rollupCode</a></li><li><a href="global.html#rollupFile">rollupFile</a></li><li><a href="global.html#rollupFiles">rollupFiles</a></li><li><a href="global.html#rollupNodePolyfills">rollupNodePolyfills</a></li><li><a href="global.html#rollupParfor">rollupParfor</a></li><li><a href="global.html#rollupVue">rollupVue</a></li><li><a href="global.html#rollupVueToHtml">rollupVueToHtml</a></li><li><a href="global.html#rollupWorker">rollupWorker</a></li><li><a href="global.html#rollupWorkerCore">rollupWorkerCore</a></li><li><a href="global.html#setPks">setPks</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#addVersion">addVersion</a></li><li><a href="global.html#cleanFolder">cleanFolder</a></li><li><a href="global.html#extractHtml">extractHtml</a></li><li><a href="global.html#genDocsDist">genDocsDist</a></li><li><a href="global.html#genDocsExams">genDocsExams</a></li><li><a href="global.html#genInlineScript">genInlineScript</a></li><li><a href="global.html#getPks">getPks</a></li><li><a href="global.html#getReadme">getReadme</a></li><li><a href="global.html#modifyReadme">modifyReadme</a></li><li><a href="global.html#parfor">parfor</a></li><li><a href="global.html#rollupBabel">rollupBabel</a></li><li><a href="global.html#rollupCode">rollupCode</a></li><li><a href="global.html#rollupFile">rollupFile</a></li><li><a href="global.html#rollupFiles">rollupFiles</a></li><li><a href="global.html#rollupNodePolyfills">rollupNodePolyfills</a></li><li><a href="global.html#rollupParfor">rollupParfor</a></li><li><a href="global.html#rollupVue">rollupVue</a></li><li><a href="global.html#rollupVueToHtml">rollupVueToHtml</a></li><li><a href="global.html#rollupWorker">rollupWorker</a></li><li><a href="global.html#rollupWorkerCore">rollupWorkerCore</a></li><li><a href="global.html#setPks">setPks</a></li><li><a href="global.html#splitInlineScripts">splitInlineScripts</a></li></ul>
     
 </nav>
 
@@ -50,6 +50,7 @@ import fs from 'fs'
 import _ from 'lodash-es'
 import w from './wsemip.umd.js'
 import rollupFiles from './rollupFiles.mjs'
+import genInlineScript from './genInlineScript.mjs'
 import { rejectWpt, isPathStr, snapOpt } from './wptCommon.mjs'
 
 
@@ -57,7 +58,7 @@ import { rejectWpt, isPathStr, snapOpt } from './wptCommon.mjs'
  * 使用rollup轉譯Vue檔案並產生瀏覽用的html檔
  *
  * @param {String} [src='./src/App.vue'] 輸入欲打包Vue檔案(*.vue)的位置字串，預設'./src/App.vue'
- * @param {String} [tar='./docs/examples/app.html'] 輸入輸出html的位置字串，並於該目錄下會出現打包後的js檔與map檔；該目錄會先被清空，故不得為工作目錄或其上層(如只給'app.html')，否則reject(WPT_CLEAN_FOLDER)且不刪除任何檔；給了而無效(空字串、非字串、含NUL字元、以分隔字元結尾、無檔名)即reject(WPT_INVALID_FPTAR)，預設'./docs/examples/app.html'
+ * @param {String} [tar='./docs/examples/app.html'] 輸入輸出html的位置字串，並於該目錄下會出現打包後的js檔與map檔；該目錄會先被清空(opt.bInline為true者不清空)，故不得為工作目錄或其上層(如只給'app.html')，否則reject(WPT_CLEAN_FOLDER)且不刪除任何檔；給了而無效(空字串、非字串、含NUL字元、以分隔字元結尾、無檔名)即reject(WPT_INVALID_FPTAR)，預設'./docs/examples/app.html'
  * @param {Object} [opt={}] 輸入其他設定物件，給了而非一般物件(陣列、函數、字串等)或不可讀者視為未給，預設{}
  * @param {String} [opt.htmlLang='zh-tw'] 輸入所產生html的lang字串，預設'zh-tw'
  * @param {String} [opt.title=''] 輸入標題字串，預設''
@@ -65,6 +66,8 @@ import { rejectWpt, isPathStr, snapOpt } from './wptCommon.mjs'
  * @param {String} [opt.newVue=''] 輸入初始化(new Vue)內額外設定字串，預設''
  * @param {Array} [opt.globals={}] 輸入rollup不打包套件時內外部套件關聯性設定物件，預設{}
  * @param {Array} [opt.external=[]] 輸入rollup不打包套件清單陣列，預設[]
+ * @param {Boolean} [opt.bInline=false] 輸入是否產生可離線開啟之單一html檔布林值，true時將vue與打包後之程式皆以明文內嵌(genInlineScript)，只寫出html而不寫js檔與map檔、不自CDN載入、不清空所在目錄；head、globals與external所引用者仍由使用者自行內嵌，預設false
+ * @param {String} [opt.fpVue='./node_modules/vue/dist/vue.min.js'] 輸入opt.bInline為true時所內嵌之vue檔案位置字串，不為既有檔即reject(WPT_INVALID_FPVUE)，預設'./node_modules/vue/dist/vue.min.js'
  */
 async function rollupVueToHtml(src = './src/App.vue', tar = './docs/examples/app.html', opt = {}) {
 
@@ -102,6 +105,42 @@ async function rollupVueToHtml(src = './src/App.vue', tar = './docs/examples/app
     let newVue = opt.newVue ?? ''
     let globals = opt.globals ?? {}
     let external = opt.external ?? []
+    let bInline = opt.bInline === true
+    let fpVue = opt.fpVue ?? './node_modules/vue/dist/vue.min.js'
+
+    //check, 所內嵌之vue須為既有檔, 先於轉譯與任何寫入; 絕對路徑置於錯誤物件(同src)
+    if (bInline &amp;&amp; !isPathStr(fpVue)) {
+        return rejectWpt('WPT_INVALID_FPVUE', 'invalid opt.fpVue: must be a non-empty string')
+    }
+    if (bInline &amp;&amp; !w.fsIsFile(fpVue)) {
+        return rejectWpt('WPT_INVALID_FPVUE', 'invalid opt.fpVue: must be an existing file', { fpVue: path.resolve(fpVue) })
+    }
+
+    //optRollup
+    let optRollup = {
+        fns: `${srcName}`,
+        fdSrc,
+        nameDistType: 'kebabCase',
+        hookNameDist: () => {
+            return tarName
+        },
+        globals,
+        external,
+    }
+
+    //hVue, hApp, vue自CDN載入而程式為同目錄之js檔; bInline時皆以明文內嵌
+    let hVue = `    &lt;!-- @babel/polyfill已廢棄 -->
+    &lt;script nomodule src="https://cdn.jsdelivr.net/npm/@babel/polyfill@7.12.1/dist/polyfill.min.js">&lt;/script>
+    
+    &lt;!-- vue -->
+    &lt;script src="https://cdn.jsdelivr.net/npm/vue@2.x/dist/vue.min.js">&lt;/script>`
+    let hApp = `&lt;script src="${tarName}.umd.js?${Date.now()}">&lt;/script>`
+    if (bInline) {
+        let codes = await rollupFiles(optRollup) //未給fdTar為回傳程式碼, 不清空亦不寫檔
+        hVue = `    &lt;!-- vue -->
+    ${genInlineScript(fs.readFileSync(fpVue, 'utf8'))}`
+        hApp = genInlineScript(codes[0])
+    }
 
     //h
     let h = `
@@ -113,16 +152,12 @@ async function rollupVueToHtml(src = './src/App.vue', tar = './docs/examples/app
     &lt;meta http-equiv="X-UA-Compatible" content="ie=edge">
     &lt;title>${title}&lt;/title>
 
-    &lt;!-- @babel/polyfill已廢棄 -->
-    &lt;script nomodule src="https://cdn.jsdelivr.net/npm/@babel/polyfill@7.12.1/dist/polyfill.min.js">&lt;/script>
-    
-    &lt;!-- vue -->
-    &lt;script src="https://cdn.jsdelivr.net/npm/vue@2.x/dist/vue.min.js">&lt;/script>
+${hVue}
 
     ${head}
 
     &lt;!-- ${tarName} -->
-    &lt;script src="${tarName}.umd.js?${Date.now()}">&lt;/script>
+    ${hApp}
 
 &lt;/head>
 &lt;body style="font-family:'Microsoft JhengHei','Avenir','Helvetica'; padding:0px; margin:0px;">
@@ -152,17 +187,9 @@ async function rollupVueToHtml(src = './src/App.vue', tar = './docs/examples/app
     w.fsCreateFolder(fdTar)
 
     //rollupFiles
-    await rollupFiles({
-        fns: `${srcName}`,
-        fdSrc,
-        fdTar,
-        nameDistType: 'kebabCase',
-        hookNameDist: () => {
-            return tarName
-        },
-        globals,
-        external,
-    })
+    if (!bInline) {
+        await rollupFiles({ ...optRollup, fdTar })
+    }
 
     //app.html
     fs.writeFileSync(path.join(fdTar, `${tarName}.html`), h, 'utf8')
@@ -185,7 +212,7 @@ export default rollupVueToHtml
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 23 2026 19:06:30 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Sun Dec 27 2026 18:26:15 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

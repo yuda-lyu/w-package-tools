@@ -184,8 +184,13 @@ describe('genDocsDist: 複製dist至docs/dist(規則帳本R24)', function() {
 
         it('複製失敗即拋錯: code為原fs錯誤碼(無碼者為WPT_DOCS_COPY), 訊息含兩路徑, cause為wsemi回報之值', function() {
             let real = w.fsCopyFile
-            let busy = Object.assign(new Error('operation failed (code EBUSY)'), { code: 'EBUSY' })
-            for (let [error, code, tail] of [[busy, 'EBUSY', 'code[EBUSY]'], ['invalid fpSrc: must be an existing file', 'WPT_DOCS_COPY', 'invalid fpSrc: must be an existing file']]) {
+            let mkErr = (code, msg) => Object.assign(new Error(msg), { code })
+            for (let [error, code, tail] of [
+                [mkErr('EBUSY', 'operation failed (code EBUSY)'), 'EBUSY', 'code[EBUSY]'],
+                ['invalid fpSrc: must be an existing file', 'WPT_DOCS_COPY', 'invalid fpSrc: must be an existing file'],
+                [mkErr('ENOENT', 'invalid fpSrc: must be an existing file'), 'ENOENT', 'invalid fpSrc: must be an existing file'], //R19④: 狀態不合之固定訊息寫原文
+                [mkErr('EPERM', `EPERM: operation not permitted, copyfile 'C:\\secret-dir\\a'`), 'EPERM', 'code[EPERM]'], //R19④: Node原生錯誤之文字不引用
+            ]) {
                 let dir = mkCase({ 'dist/a.js': 'A', 'dist/b.js': 'B' })
                 let n = 0
                 w.fsCopyFile = (s, t, ...rest) => {
@@ -209,7 +214,12 @@ describe('genDocsDist: 複製dist至docs/dist(規則帳本R24)', function() {
             let real = w.fsTreeFolder
             let perm = Object.assign(new Error('operation failed (code EPERM)'), { code: 'EPERM' })
             let plain = new Error('invalid fd: must be an existing folder')
-            for (let [error, code, tail] of [[perm, 'EPERM', 'code[EPERM]'], [plain, 'WPT_DOCS_READ', 'Error: invalid fd: must be an existing folder']]) {
+            let gone = Object.assign(new Error('invalid fd: must be an existing folder'), { code: 'ENOENT' })
+            for (let [error, code, tail] of [
+                [perm, 'EPERM', 'code[EPERM]'],
+                [plain, 'WPT_DOCS_READ', 'Error: invalid fd: must be an existing folder'],
+                [gone, 'ENOENT', 'invalid fd: must be an existing folder'], //R19④: 狀態不合之固定訊息寫原文
+            ]) {
                 let dir = mkCase({ 'dist/a.js': 'A', 'docs/dist/keep.js': 'K' })
                 let before = snap(dir)
                 w.fsTreeFolder = () => {

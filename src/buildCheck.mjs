@@ -4,7 +4,7 @@ import { isBuiltin } from 'module'
 import * as acorn from 'acorn'
 import * as eslintScope from 'eslint-scope'
 import wsemip from './wsemip.umd.js'
-import { wptError, isPathStr } from './wptCommon.mjs'
+import { wptError, isPathStr, msgFsState } from './wptCommon.mjs'
 
 
 //buildCheck, 內部用(非公開API): 建置期檢查(帳本R16、R17、R29)與清空資料夾(帳本R18)
@@ -594,8 +594,12 @@ function cleanFolderStrict(w, fd, opt = {}) {
         return err
     }
 
-    //describe, Error之原因文字: 有code者以code與syscall(與嘗試次數)組成, 不引用message; 無code者(非fs錯誤, 如wsemi內部之TypeError)其message不含fs路徑亂碼, 保留之
+    //describe, Error之原因文字: 狀態不合者(msgFsState)為其固定訊息(不附嘗試次數, 同以字串回報者); 其餘有code者以code與syscall(與嘗試次數)組成, 不引用message; 無code者(非fs錯誤, 如wsemi內部之TypeError)其message不含fs路徑亂碼, 保留之
     let describe = (e, n) => {
+        let msg = msgFsState(e)
+        if (msg !== '') {
+            return msg
+        }
         let at = n > 0 ? ` attempts[${n}]` : ''
         if (e.code) {
             return `code[${e.code}]${e.syscall ? ` syscall[${e.syscall}]` : ''}${at}`
@@ -650,7 +654,7 @@ function cleanFolderStrict(w, fd, opt = {}) {
             break
         }
     }
-    throw fail(last instanceof Error ? describe(last, attempts) : String(last), last) //wsemip以字串回報者(如invalid fd: must be a folder or not exist; 1.9.18為input path is not a folder)為wsemi自撰文字, 無路徑
+    throw fail(last instanceof Error ? describe(last, attempts) : String(last), last) //wsemip以字串回報者(引數無效; 1.9.127以前含狀態不合, 如invalid fd: must be a folder or not exist)為wsemi自撰文字, 無路徑
 }
 
 

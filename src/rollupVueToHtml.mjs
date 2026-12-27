@@ -3,6 +3,7 @@ import fs from 'fs'
 import _ from 'lodash-es'
 import w from './wsemip.umd.js'
 import rollupFiles from './rollupFiles.mjs'
+import genInlineScript from './genInlineScript.mjs'
 import { rejectWpt, isPathStr, snapOpt } from './wptCommon.mjs'
 
 
@@ -10,7 +11,7 @@ import { rejectWpt, isPathStr, snapOpt } from './wptCommon.mjs'
  * 使用rollup轉譯Vue檔案並產生瀏覽用的html檔
  *
  * @param {String} [src='./src/App.vue'] 輸入欲打包Vue檔案(*.vue)的位置字串，預設'./src/App.vue'
- * @param {String} [tar='./docs/examples/app.html'] 輸入輸出html的位置字串，並於該目錄下會出現打包後的js檔與map檔；該目錄會先被清空，故不得為工作目錄或其上層(如只給'app.html')，否則reject(WPT_CLEAN_FOLDER)且不刪除任何檔；給了而無效(空字串、非字串、含NUL字元、以分隔字元結尾、無檔名)即reject(WPT_INVALID_FPTAR)，預設'./docs/examples/app.html'
+ * @param {String} [tar='./docs/examples/app.html'] 輸入輸出html的位置字串，並於該目錄下會出現打包後的js檔與map檔；該目錄會先被清空(opt.bInline為true者不清空)，故不得為工作目錄或其上層(如只給'app.html')，否則reject(WPT_CLEAN_FOLDER)且不刪除任何檔；給了而無效(空字串、非字串、含NUL字元、以分隔字元結尾、無檔名)即reject(WPT_INVALID_FPTAR)，預設'./docs/examples/app.html'
  * @param {Object} [opt={}] 輸入其他設定物件，給了而非一般物件(陣列、函數、字串等)或不可讀者視為未給，預設{}
  * @param {String} [opt.htmlLang='zh-tw'] 輸入所產生html的lang字串，預設'zh-tw'
  * @param {String} [opt.title=''] 輸入標題字串，預設''
@@ -18,6 +19,8 @@ import { rejectWpt, isPathStr, snapOpt } from './wptCommon.mjs'
  * @param {String} [opt.newVue=''] 輸入初始化(new Vue)內額外設定字串，預設''
  * @param {Array} [opt.globals={}] 輸入rollup不打包套件時內外部套件關聯性設定物件，預設{}
  * @param {Array} [opt.external=[]] 輸入rollup不打包套件清單陣列，預設[]
+ * @param {Boolean} [opt.bInline=false] 輸入是否產生可離線開啟之單一html檔布林值，true時將vue與打包後之程式皆以明文內嵌(genInlineScript)，只寫出html而不寫js檔與map檔、不自CDN載入、不清空所在目錄；head、globals與external所引用者仍由使用者自行內嵌，預設false
+ * @param {String} [opt.fpVue='./node_modules/vue/dist/vue.min.js'] 輸入opt.bInline為true時所內嵌之vue檔案位置字串，不為既有檔即reject(WPT_INVALID_FPVUE)，預設'./node_modules/vue/dist/vue.min.js'
  */
 async function rollupVueToHtml(src = './src/App.vue', tar = './docs/examples/app.html', opt = {}) {
 
@@ -55,6 +58,42 @@ async function rollupVueToHtml(src = './src/App.vue', tar = './docs/examples/app
     let newVue = opt.newVue ?? ''
     let globals = opt.globals ?? {}
     let external = opt.external ?? []
+    let bInline = opt.bInline === true
+    let fpVue = opt.fpVue ?? './node_modules/vue/dist/vue.min.js'
+
+    //check, 所內嵌之vue須為既有檔, 先於轉譯與任何寫入; 絕對路徑置於錯誤物件(同src)
+    if (bInline && !isPathStr(fpVue)) {
+        return rejectWpt('WPT_INVALID_FPVUE', 'invalid opt.fpVue: must be a non-empty string')
+    }
+    if (bInline && !w.fsIsFile(fpVue)) {
+        return rejectWpt('WPT_INVALID_FPVUE', 'invalid opt.fpVue: must be an existing file', { fpVue: path.resolve(fpVue) })
+    }
+
+    //optRollup
+    let optRollup = {
+        fns: `${srcName}`,
+        fdSrc,
+        nameDistType: 'kebabCase',
+        hookNameDist: () => {
+            return tarName
+        },
+        globals,
+        external,
+    }
+
+    //hVue, hApp, vue自CDN載入而程式為同目錄之js檔; bInline時皆以明文內嵌
+    let hVue = `    <!-- @babel/polyfill已廢棄 -->
+    <script nomodule src="https://cdn.jsdelivr.net/npm/@babel/polyfill@7.12.1/dist/polyfill.min.js"></script>
+    
+    <!-- vue -->
+    <script src="https://cdn.jsdelivr.net/npm/vue@2.x/dist/vue.min.js"></script>`
+    let hApp = `<script src="${tarName}.umd.js?${Date.now()}"></script>`
+    if (bInline) {
+        let codes = await rollupFiles(optRollup) //未給fdTar為回傳程式碼, 不清空亦不寫檔
+        hVue = `    <!-- vue -->
+    ${genInlineScript(fs.readFileSync(fpVue, 'utf8'))}`
+        hApp = genInlineScript(codes[0])
+    }
 
     //h
     let h = `
@@ -66,16 +105,12 @@ async function rollupVueToHtml(src = './src/App.vue', tar = './docs/examples/app
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
     <title>${title}</title>
 
-    <!-- @babel/polyfill已廢棄 -->
-    <script nomodule src="https://cdn.jsdelivr.net/npm/@babel/polyfill@7.12.1/dist/polyfill.min.js"></script>
-    
-    <!-- vue -->
-    <script src="https://cdn.jsdelivr.net/npm/vue@2.x/dist/vue.min.js"></script>
+${hVue}
 
     ${head}
 
     <!-- ${tarName} -->
-    <script src="${tarName}.umd.js?${Date.now()}"></script>
+    ${hApp}
 
 </head>
 <body style="font-family:'Microsoft JhengHei','Avenir','Helvetica'; padding:0px; margin:0px;">
@@ -105,17 +140,9 @@ async function rollupVueToHtml(src = './src/App.vue', tar = './docs/examples/app
     w.fsCreateFolder(fdTar)
 
     //rollupFiles
-    await rollupFiles({
-        fns: `${srcName}`,
-        fdSrc,
-        fdTar,
-        nameDistType: 'kebabCase',
-        hookNameDist: () => {
-            return tarName
-        },
-        globals,
-        external,
-    })
+    if (!bInline) {
+        await rollupFiles({ ...optRollup, fdTar })
+    }
 
     //app.html
     fs.writeFileSync(path.join(fdTar, `${tarName}.html`), h, 'utf8')

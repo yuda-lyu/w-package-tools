@@ -74,6 +74,13 @@ function msgOptPath(k) {
 }
 
 
+//msgFsState, 內附wsemi之檔案函數以帶code之Error回報「狀態不合」時之固定訊息(如invalid fd: must be a folder or not exist; wsemi自撰文字, 不含路徑), 非此類者為空字串, 由呼叫端以code組成(帳本R19④)
+//  只認有code且以「invalid <參數>: 」起首者: Node原生錯誤之message含路徑(Windows下含非ASCII時為亂碼), 不得引用
+function msgFsState(error) {
+    return error.code && /^invalid [^\s:]+: /.test(error.message) ? error.message : ''
+}
+
+
 //snapOpt, 公開入口讀取opt(帳本R33; 輸入參數之檢測機制V4、V11), 回傳{ ok, opt, msg }, 入口其後只用回傳之opt:
 //  opt為undefined或null視為未給, 為{ ok: true, opt: {} }; 給了而非一般物件(陣列、函數、類別實例、Map、字串、數字、布林)或不可讀(已撤銷之Proxy、列舉鍵拋錯)為{ ok: false, opt: {}, msg }: 有嚴格鍵之入口由站點拒絕, 沒有者(parfor、rollupVueToHtml)取其空物件而視為未給(V4)
 //  一般物件(原型為Object.prototype或null, 含他realm之原生Object)取其全部自有字串鍵之快照(無原型之物件, 其後以任何寫法取鍵皆不及於Object.prototype): 經wsemi之getOptReader, 每鍵只取一次; 其後呼叫端改寫opt不影響
@@ -155,4 +162,4 @@ function readOptReplace(opt) {
 }
 
 
-export { wptError, rejectWpt, rmTempFile, MSG_INVALID_OPT, isPathStr, msgOptPath, snapOpt, KEY_NODE_ENV, MSG_INVALID_REPLACE, readOptReplace }
+export { wptError, rejectWpt, rmTempFile, MSG_INVALID_OPT, isPathStr, msgOptPath, msgFsState, snapOpt, KEY_NODE_ENV, MSG_INVALID_REPLACE, readOptReplace }

@@ -1,6 +1,6 @@
 import path from 'path'
 import w from './wsemip.umd.js'
-import { wptError, MSG_INVALID_OPT, isPathStr, msgOptPath } from './wptCommon.mjs'
+import { wptError, MSG_INVALID_OPT, isPathStr, msgOptPath, msgFsState } from './wptCommon.mjs'
 
 
 //docsCommon, 內部用(非公開API; 故用//註解而非JSDoc, 以免被jsdoc收進公開文件): genDocsExams、genDocsDist與readmeApi共用之路徑、檔案走訪與opt讀取(帳本R21、R24)
@@ -19,9 +19,9 @@ function isInside(child, parent) {
 }
 
 
-//reasonOf, 檔案操作之原錯誤於訊息內之寫法: 有code者為code[…], 無碼者為其文字
+//reasonOf, 檔案操作之原錯誤於訊息內之寫法: 狀態不合者(msgFsState)為其固定訊息, 其餘有code者為code[…], 無碼者為其文字
 function reasonOf(error) {
-    return error.code ? `code[${error.code}]` : String(error)
+    return msgFsState(error) || (error.code ? `code[${error.code}]` : String(error))
 }
 
 

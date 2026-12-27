@@ -129,6 +129,31 @@ describe('內附wsemip之契約守門(規則帳本R18、wsemip版本敏感站點
             assert.strict.deepStrictEqual(msgOf(r.e), `can not clean folder[${path.resolve(fd)}]: input path is not a folder`)
             assert.strict.deepStrictEqual(r.e.cause, 'input path is not a folder')
         })
+
+        it('以帶code之固定訊息(invalid <參數>: …)回報狀態不合者: 訊息帶該文字而不寫成code, 不重試, cause為原錯誤', function() {
+            let err = mkErr('ENOTDIR', 'invalid fd: must be a folder or not exist')
+            for (let [nm, mk] of shapes) {
+                let r = strictOf([mk(err)], fd)
+                //R19④: wsemi自撰文字(無路徑)為can not clean folder[<絕對路徑>]: <文字>, 與以字串回報者同; R18①: 非暫時性之碼不重試
+                assert.strict.deepStrictEqual([r.ok, r.calls, msgOf(r.e)], [false, 1, `can not clean folder[${path.resolve(fd)}]: invalid fd: must be a folder or not exist`], nm)
+                assert.strict.ok(r.e.cause === err, nm)
+            }
+        })
+
+        it('其餘帶code之Error只寫code, 不引用其message(Node原生錯誤之文字含路徑); 起首相似而不合「invalid <參數>: 」者亦同', function() {
+            for (let msg of [
+                `ENOTDIR: not a directory, lstat 'C:\\secret-dir\\a'`,
+                `invalid C:\\secret-dir\\a: must be a folder`,
+                `invalid the folder secret-dir: must be a folder`,
+                `x invalid fd: secret-dir`,
+                `invalid fd:secret-dir`,
+                'operation failed (code ENOTDIR)',
+            ]) {
+                let r = strictOf([{ ret: { error: mkErr('ENOTDIR', msg) } }], fd)
+                //R19④: 不引用Node fs錯誤之message與path
+                assert.strict.deepStrictEqual([r.ok, r.calls, msgOf(r.e)], [false, 1, `can not clean folder[${path.resolve(fd)}]: code[ENOTDIR] attempts[1]`], msg)
+            }
+        })
     })
 
     describe('w.fsCleanFolder(內附wsemip之實際行為)', function() {
@@ -142,12 +167,12 @@ describe('內附wsemip之契約守門(規則帳本R18、wsemip版本敏感站點
             assert.strict.deepStrictEqual(fs.readdirSync(fd), [])
         })
 
-        it('目標為檔案 → 回傳{ error: 非空說明字串 }, 不拋錯、不動檔案', function() {
+        it('目標為檔案 → 回傳{ error }, error為code為ENOTDIR之Error(wsemip 1.9.123以前為說明字串), 不拋錯、不動檔案', function() {
             let fp = `${fdTmp}/f.txt`
             fs.writeFileSync(fp, 'x')
             let r = w.fsCleanFolder(fp)
             //R18①: 目標為檔案即失敗(由cleanFolderStrict轉為拋錯); 失敗一律回傳{ error }且error為truthy
-            assert.strict.ok(typeof r.error === 'string' && r.error.length > 0, JSON.stringify(r))
+            assert.strict.deepStrictEqual([r.error instanceof Error, r.error.code, r.error.message], [true, 'ENOTDIR', 'invalid fd: must be a folder or not exist'])
             assert.strict.deepStrictEqual(r.success, undefined)
             assert.strict.deepStrictEqual(fs.readFileSync(fp, 'utf8'), 'x')
         })
@@ -161,7 +186,7 @@ describe('內附wsemip之契約守門(規則帳本R18、wsemip版本敏感站點
             assert.strict.ok(typeof r.error.code === 'string' && r.error.code.length > 0, `code[${r.error.code}]`)
         })
 
-        it('前置檢查(lstat)失敗 → 不同步拋出, 回傳{ error }且資料夾內容不動(wsemip 1.9.123為說明字串, 1.9.80為帶code之Error, 1.9.16為同步拋出)', function() {
+        it('前置檢查(lstat)失敗 → 不同步拋出, 回傳{ error }且資料夾內容不動(wsemip 1.9.128起為帶該code之Error, 1.9.123為說明字串, 1.9.16為同步拋出)', function() {
             let fd = `${fdTmp}/existing`
             fs.mkdirSync(fd)
             fs.writeFileSync(`${fd}/keep.txt`, 'KEEP')
@@ -174,9 +199,9 @@ describe('內附wsemip之契約守門(規則帳本R18、wsemip版本敏感站點
                 catch (e) {
                     thrown = e
                 }
-                //R18①: 清空前之檢查亦以{ error }回報(字串即不重試、直接拒絕; cleanFolderStrict另於其前以fsGetEntryKind判定, 該處保有code), 判不出者不清空
+                //R18①: 清空前之檢查亦以{ error }回報並保有code(cleanFolderStrict依code決定是否重試), 判不出者不清空
                 assert.strict.deepStrictEqual(thrown, null, `code[${code}] 同步拋出: ${msgOf(thrown)}`)
-                assert.strict.deepStrictEqual(r, { error: 'invalid fd: must be a folder or not exist' })
+                assert.strict.deepStrictEqual([r.success, r.error instanceof Error, r.error.code, r.error.message], [undefined, true, code, `operation failed (code ${code})`])
                 assert.strict.deepStrictEqual(fs.readdirSync(fd), ['keep.txt'])
             }
         })
@@ -226,7 +251,7 @@ describe('內附wsemip之契約守門(規則帳本R18、wsemip版本敏感站點
             }
             //R14: 同上, 此處之註解「失敗時不拋錯(回傳error物件)」於前置檢查失敗時亦須成立(兩站皆不取用error之內容)
             assert.strict.deepStrictEqual(thrown, null, `同步拋出: ${msgOf(thrown)}`)
-            assert.strict.deepStrictEqual(r, { error: 'invalid fd: must be a folder or not exist' })
+            assert.strict.deepStrictEqual([r.success, r.error instanceof Error, r.error.code, r.error.message], [undefined, true, 'EACCES', 'operation failed (code EACCES)'])
         })
     })
 
@@ -427,7 +452,7 @@ describe('內附wsemip之契約守門(規則帳本R18、wsemip版本敏感站點
             fs.unlinkSync(`${fd}/lnk`)
         })
 
-        it('fsCopyFile: 自動建立上層, 位元組原樣; 失敗不拋錯而回{ error }(系統錯誤為帶code之Error, 來源不是檔案為說明字串)', function() {
+        it('fsCopyFile: 自動建立上層, 位元組原樣; 失敗不拋錯而回{ error }(系統錯誤與來源不存在皆為帶code之Error)', function() {
             //R21/R24: docsCommon之copyFile把error轉為帶碼之Error
             let buf = Buffer.from([0, 255, 13, 10, 128])
             fs.writeFileSync(`${fdTmp}/src.bin`, buf)
@@ -436,7 +461,8 @@ describe('內附wsemip之契約守門(規則帳本R18、wsemip版本敏感站點
             assert.strict.ok(fs.readFileSync(`${fdTmp}/x/y/tar.bin`).equals(buf))
             let e1 = w.fsCopyFile(`${fdTmp}/src.bin`, `${fdTmp}/src.bin/sub/t.bin`).error
             assert.strict.ok(e1 instanceof Error && typeof e1.code === 'string', String(e1))
-            assert.strict.deepStrictEqual(w.fsCopyFile(`${fdTmp}/none.bin`, `${fdTmp}/t.bin`), { error: 'invalid fpSrc: must be an existing file' })
+            let e2 = w.fsCopyFile(`${fdTmp}/none.bin`, `${fdTmp}/t.bin`).error
+            assert.strict.deepStrictEqual([e2 instanceof Error, e2.code, e2.message], [true, 'ENOENT', 'invalid fpSrc: must be an existing file'])
         })
 
         it('fsGetEntryKind: { success: folder|file|link|none }; 判不出者回{ error }(保有code), 不歸為他種', function() {

@@ -743,8 +743,9 @@ process.stdout.write(JSON.stringify(r))`
         }
         let mkErr = (code) => Object.assign(new Error(`${code}: injected`), { code, syscall: 'realpath' })
 
-        it('cleanFolderStrict: 目標或上層之實際路徑取不到(非ENOENT)即拋帶WPT_CLEAN_FOLDER碼之Error(含code與cause), 不呼叫清空', function() {
-            for (let code of ['EPERM', 'EACCES', 'EISDIR', 'UNKNOWN']) {
+        it('cleanFolderStrict: 目標仍存在而目標或上層之實際路徑取不到即拋帶WPT_CLEAN_FOLDER碼之Error(含code與cause), 不呼叫清空; 錯誤碼為ENOENT、ENOTDIR、EISDIR者一律為EINVAL', function() {
+            //wsemi 1.9.128起: 此三碼對外代表不存在或種類不合, 與「目標仍存在」矛盾, 故改以EINVAL回報
+            for (let [code, codeOut] of [['EPERM', 'EPERM'], ['EACCES', 'EACCES'], ['UNKNOWN', 'UNKNOWN'], ['EISDIR', 'EINVAL'], ['ENOTDIR', 'EINVAL'], ['ENOENT', 'EINVAL']]) {
                 for (let at of ['target', 'parent']) {
                     let err = mkErr(code)
                     let r = run((p, fd) => {
@@ -756,8 +757,8 @@ process.stdout.write(JSON.stringify(r))`
                     //R19④: 訊息以絕對路徑與code組成, cause為wsemip回報之錯誤(只留code, 不含注入之原文); R18: 無法證明位於原處即不清空
                     assert.strict.ok(r.thrown, `${code}/${at}: 未拋錯`)
                     assert.strict.deepStrictEqual(r.e.code, 'WPT_CLEAN_FOLDER', `${code}/${at}`)
-                    assert.strict.deepStrictEqual(r.e.message, `can not clean folder[${r.fd}]: code[${code}]`, `${code}/${at}`)
-                    assert.strict.ok(r.e.cause instanceof Error && r.e.cause.code === code, `${code}/${at}: cause`)
+                    assert.strict.deepStrictEqual(r.e.message, `can not clean folder[${r.fd}]: code[${codeOut}]`, `${code}/${at}`)
+                    assert.strict.ok(r.e.cause instanceof Error && r.e.cause.code === codeOut, `${code}/${at}: cause`)
                     assert.strict.deepStrictEqual(r.ncall, 0, `${code}/${at}: 仍呼叫清空`)
                 }
             }
@@ -782,7 +783,8 @@ process.stdout.write(JSON.stringify(r))`
         })
 
         it('cleanFolderStrict: 取實際路徑時目標已被移除(ENOENT)照常續行清空', function() {
-            let r = run(() => {
+            let r = run((p, fd) => {
+                fs.rmSync(fd, { recursive: true, force: true }) //並發: 判定途中被他方移除
                 throw mkErr('ENOENT')
             })
             //R18: 並發時項目已被他方移除屬暫時性, 照常清空(不存在則建立)
@@ -799,26 +801,34 @@ process.stdout.write(JSON.stringify(r))`
         })
 
         //runSame: 目標之實際位置為同一上層內名稱不同之項目(走補判), fnList為列舉上層之替身結果
-        let runSame = (entries) => {
+        //  gone為true者於列舉時先移除目標(並發: 判定途中被他方移除)
+        let runSame = (entries, { gone = false } = {}) => {
             stubList(entries)
+            if (gone) {
+                let stub = fs.readdirSync
+                fs.readdirSync = (...args) => {
+                    fs.rmdirSync(path.resolve(fdTmp, 'r-folder'))
+                    return stub(...args)
+                }
+            }
             let r = run((p, fd) => (p === fd ? 'C:\\injected\\here\\other-name' : 'C:\\injected\\here'))
             fs.readdirSync = realList
             return r
         }
 
-        it('cleanFolderStrict: 補判時列舉上層失敗(非ENOENT)即拋帶WPT_CLEAN_FOLDER碼之Error(含code與cause), 不呼叫清空', function() {
-            for (let code of ['EPERM', 'EACCES', 'ENOTDIR', 'UNKNOWN']) {
+        it('cleanFolderStrict: 補判時目標仍存在而列舉上層失敗即拋帶WPT_CLEAN_FOLDER碼之Error(含code與cause), 不呼叫清空; 錯誤碼為ENOENT、ENOTDIR、EISDIR者一律為EINVAL', function() {
+            for (let [code, codeOut] of [['EPERM', 'EPERM'], ['EACCES', 'EACCES'], ['UNKNOWN', 'UNKNOWN'], ['ENOTDIR', 'EINVAL'], ['EISDIR', 'EINVAL'], ['ENOENT', 'EINVAL']]) {
                 let err = Object.assign(new Error(`${code}: injected`), { code, syscall: 'scandir' })
                 let r = runSame(err)
                 //R19④: 訊息以絕對路徑與code組成, cause為wsemip回報之錯誤; R18: 無法證明不是連結即不清空
                 assert.strict.ok(r.thrown, `${code}: 未拋錯`)
-                assert.strict.deepStrictEqual([r.e.code, r.e.message, r.ncall], ['WPT_CLEAN_FOLDER', `can not clean folder[${r.fd}]: code[${code}]`, 0], code)
-                assert.strict.ok(r.e.cause instanceof Error && r.e.cause.code === code, `${code}: cause`)
+                assert.strict.deepStrictEqual([r.e.code, r.e.message, r.ncall], ['WPT_CLEAN_FOLDER', `can not clean folder[${r.fd}]: code[${codeOut}]`, 0], code)
+                assert.strict.ok(r.e.cause instanceof Error && r.e.cause.code === codeOut, `${code}: cause`)
             }
         })
 
         it('cleanFolderStrict: 補判時上層已被移除(ENOENT)照常續行; 目標名稱之項目為連結即拒, 非連結即清空', function() {
-            let r1 = runSame(Object.assign(new Error('ENOENT: injected'), { code: 'ENOENT', syscall: 'scandir' }))
+            let r1 = runSame(Object.assign(new Error('ENOENT: injected'), { code: 'ENOENT', syscall: 'scandir' }), { gone: true })
             assert.strict.deepStrictEqual([r1.thrown, r1.ncall], [false, 1], r1.e && msgOf(r1.e))
             let r2 = runSame([['r-folder', true]])
             assert.strict.deepStrictEqual([r2.thrown && r2.e.message, r2.ncall], [`can not clean folder[${r2.fd}]: target is a symbolic link or junction, not a folder`, 0])

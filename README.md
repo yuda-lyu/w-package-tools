@@ -14,7 +14,7 @@ A tool for build packages.
 
 ## 何時用 / 不適用
 
-- 適用:以 rollup 把函數庫打包為 `dist/`(`rollupFile`、`rollupFiles`)或轉譯程式碼字串(`rollupCode`),把函數打成 worker(`rollupWorker`、`rollupParfor`),`.vue` 打包為可瀏覽之 html 與 js(`rollupVueToHtml`)
+- 適用:以 rollup 把函數庫打包為 `dist/`(`rollupFile`、`rollupFiles`)或轉譯程式碼字串(`rollupCode`),把函數打成 worker(`rollupWorker`、`rollupParfor`),`.vue` 打包為可瀏覽之 html 與 js(`rollupVueToHtml`),或打包為可離線開啟之單一 html(`opt.bInline`、`genInlineScript`)
 - 適用:以 `modifyReadme` 依 JSDoc 自動產生 README 之 API 一覽(`.vue` 元件取 `@vue-prop`、`@vue-event`),並把自有套件之 CDN 網址改指 gh-pages、更新版號
 - 適用:發布腳本之例行步驟:升版號(`addVersion`)、清空資料夾(`cleanFolder`)、把 `dist/` 與範例頁複製到 `docs/`(`genDocsDist`、`genDocsExams`)
 - 不適用:e2e 測試與標準圖比對之工具,請用 w-package-tools-e2e
@@ -31,6 +31,7 @@ A tool for build packages.
 | extractHtml | [opt], [opt.htmlLang], [opt.title], [opt.head], [opt.appTag], [opt.appClass], [opt.appStyle], [opt.appTmp], [opt.installVue], [opt.newVue], [opt.data], [opt.mounted], [opt.computed], [opt.methods], [opt.procHtml], [opt.fpHtml] | 產生瀏覽範例用的html檔 |
 | genDocsDist | [opt], [opt.fdDist], [opt.fdTar], [opt.bLog], [opt.debug] | 複製發布檔（dist）至docs，給各專案之建置腳本使用（取代各專案自寫之複製dist） |
 | genDocsExams | [opt], [opt.fdSrc], [opt.fdTar], [opt.files], [opt.fdDist], [opt.fdTarDist], [opt.fnPks], [opt.keepCdn], [opt.extsText], [opt.bInplace], [opt.bLog], [opt.debug] | 產製範例頁至docs，給各專案之建置腳本使用（取代各專案自寫之toolg/gDocsExams.mjs與gDocExams.mjs） |
+| genInlineScript | code | 產生以明文內嵌程式碼之script標籤字串，供製作可離線開啟之單一html檔 |
 | getPks | [fn] | 取得package.json資料物件 |
 | getReadme | [fn] | 讀取readme資料物件 |
 | modifyReadme | [fnRM], [fnPks] | 更新readme內cdn連結、版號與API標記區 |
@@ -42,10 +43,11 @@ A tool for build packages.
 | rollupNodePolyfills |  | 以rollup-plugin-node-polyfills提供node內建模組之瀏覽器端實作, 產物不含建置機之路徑 |
 | rollupParfor | opt, opt.name, [opt.type], opt.funNames, [opt.evNames], opt.fpSrc, opt.fpTar, [opt.nameDistType], [opt.hookNameDist], [opt.formatOut], [opt.targets], [opt.runin], [opt.bNodePolyfill], [opt.execFunctionByInstance], [opt.execObjectFunsByInstance], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.bLog] | 使用rollup轉譯外部指定的核心分析程式碼檔案，並封裝至前端web worker與後端worker內 |
 | rollupVue |  | 以rollup-plugin-vue轉譯vue2單檔元件之rollup外掛, 產物不含建置機之路徑且與建置資料夾無關 |
-| rollupVueToHtml | [src], [tar], [opt], [opt.htmlLang], [opt.title], [opt.head], [opt.newVue], [opt.globals], [opt.external] | 使用rollup轉譯Vue檔案並產生瀏覽用的html檔 |
+| rollupVueToHtml | [src], [tar], [opt], [opt.htmlLang], [opt.title], [opt.head], [opt.newVue], [opt.globals], [opt.external], [opt.bInline], [opt.fpVue] | 使用rollup轉譯Vue檔案並產生瀏覽用的html檔 |
 | rollupWorker | opt, opt.name, [opt.type], opt.funNames, [opt.evNames], opt.fpSrc, opt.fpTar, [opt.nameDistType], [opt.hookNameDist], [opt.formatOut], [opt.targets], [opt.runin], [opt.bNodePolyfill], [opt.execFunctionByInstance], [opt.execObjectFunsByInstance], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.bLog] | 使用rollup轉譯檔案，並封裝至前端web worker與後端worker內 |
 | rollupWorkerCore | opt, opt.name, [opt.type], [opt.execFunctionByInstance], [opt.execObjectFunsByInstance], [opt.funNames], [opt.evNames], opt.fpSrc, [opt.bReturnCode], opt.fpTar, [opt.nameDistType], [opt.hookNameDist], [opt.formatOut], [opt.targets], [opt.runin], [opt.bNodePolyfill], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.bLog] | 使用rollup轉譯檔案，並封裝至前端web worker內或後端nodejs worker內 |
 | setPks | pks, [fn] | 儲存資料至package.json |
+| splitInlineScripts | html | 將單一html檔分為內嵌之各支程式碼與其餘之網頁骨架，供產製後分開檢查 |
 
 <!-- wpt:api:end -->
 
@@ -96,6 +98,33 @@ console.log(r.api)
 console.log(fs.readFileSync('./demo/README.md', 'utf8'))
 ```
 
+## 單一 html 檔(`opt.bInline`、`genInlineScript`)
+
+`rollupVueToHtml` 給 `bInline: true` 時,vue 與打包後之程式皆以明文內嵌,只寫出一個 html,不寫 js 檔與 map 檔、不自 CDN 載入,也不清空所在目錄,雙擊即可開啟:
+
+```js
+import rollupVueToHtml from 'w-package-tools/src/rollupVueToHtml.mjs'
+
+//vue 預設取 ./node_modules/vue/dist/vue.min.js, 以 fpVue 指定他處
+await rollupVueToHtml('./src/App.vue', './offline/app.html', { title: 'demo', bInline: true })
+```
+
+自行組版面者,以 `genInlineScript` 把 `rollupCode` 之結果(umd、iife)包成標籤;產製後以 `splitInlineScripts` 分開程式與網頁骨架,再檢查骨架有無引用外部資源(程式碼內本就含說明網址等文字,混在一起查會誤判):
+
+```js
+import rollupCode from 'w-package-tools/src/rollupCode.mjs'
+import genInlineScript from 'w-package-tools/src/genInlineScript.mjs'
+import splitInlineScripts from 'w-package-tools/src/splitInlineScripts.mjs'
+
+let code = await rollupCode('export default (a) => a + 1', { name: 'add1' })
+let html = `<!DOCTYPE html><meta charset="utf-8">${genInlineScript(code)}<script>console.log(add1(1))</script>`
+let { codes, shell } = splitInlineScripts(html)
+```
+
+- 程式含「`</script`」「`<!--`」時,直接放進 `script` 標籤會改變標籤之結束位置,甚至整段程式不執行而沒有錯誤.`genInlineScript` 把其「`<`」寫為 `\x3C`,執行結果不變(只有 `String.raw` 與正規式之 `source` 讀得出差異);不能改寫者拋 `WPT_INLINE_SCRIPT` 而不產出.
+- 不要以 `<script src="data:text/javascript;base64,...">` 內嵌:瀏覽器每次呼叫其事件監聽都須處理該網址,程式大而監聽多時,滑鼠一動即停頓(10 MB、200 個監聽:每次約 1 秒,明文約 0.02 秒).
+- `head`、`globals`、`external` 所引用之其他檔案不會自動內嵌.
+
 ## Replacing expressions at build time (`opt.replace`)
 `rollupFile`, `rollupFiles` and `rollupCode` take `opt.replace`: a plain object whose keys are expressions in the source code (including the dependencies that are bundled) and whose values are the code to put in their place. It goes through `@rollup/plugin-replace` (`preventAssignment: true`) together with the built-in replacement of `process.env.NODE_ENV`.
 ```alias
@@ -117,6 +146,19 @@ await rollupFile({
 - A key matches whole identifiers only: it is not replaced when it directly follows or is directly followed by an identifier character, or when it is directly followed by `.` (so `process.env.X` does not replace the `process.env.X` of `process.env.X.length`). The left side of a plain assignment (`process.env.X = 1`, `=` only, not `+=`) is left as it is.
 - Given and invalid means the call is rejected with `WPT_INVALID_REPLACE` and the message `invalid opt.replace: must be an object of non-empty keys and string values` (the message never contains the given value), before anything is written, created or emptied. Invalid: not a plain object (array, function, class instance, `Map`, ...), an empty key, the key `__proto__`, the key `process.env.NODE_ENV` (built in, it is never overridden), a value that is not a string (an empty string is a string: it deletes the expression), or a key or value that throws when it is read.
 - `rollupWorker`, `rollupParfor` and `rollupVueToHtml` do not take `opt.replace`.
+
+## Memory use of jsdoc (`jsdocInlineTags.cjs`)
+A plugin for jsdoc (versions later than 1.1.42). jsdoc keeps a copy of the whole page for every `{@link}` it replaces, so a page with many links can need several gigabytes and stop with `JavaScript heap out of memory`. The plugin keeps only the text of the link. The generated files are the same.
+
+Add one line to `plugins` in `.jsdoc`:
+```json
+"plugins": [
+    "plugins/markdown",
+    "node_modules/jsdoc-vuejs",
+    "node_modules/w-package-tools/src/jsdocInlineTags.cjs"
+]
+```
+Measured with 560 links on a page of 3.6 million characters: 4.2 GB without the plugin, 0.8 GB with it.
 
 ## Breaking changes
 
@@ -142,10 +184,12 @@ await rollupFile({
   - A listener that returns a rejected promise (an `async` listener that throws) is handled the same way. The `error` listeners get it once even when your code also handles the rejection of that promise.
   - When an `error` listener itself throws, only one line is printed by `console.error`, and the process goes on. Before, throwing from an `error` listener stopped a Node.js process. If a failure has to stop the process, do it in the listener, for example with `process.exit(1)`.
   - When you replace `emit` on the returned object, the events from the worker go through your version (before, they did not), and so do the errors sent to the `error` listeners. The listeners are then called by your version and not one by one: a listener that throws stops the listeners after it, and a rejected promise that a listener returns is not caught.
-  - Each worker product gets about 57 KB larger for each side it runs on: `runin: 'nodejs'` or `'browser'` has one copy of this code, `'both'` has two (about 114 KB).
+  - Each worker product gets about 24 KB larger for each side it runs on: `runin: 'nodejs'` or `'browser'` has one copy of this code, `'both'` has two (about 48 KB). In version 1.1.42 it was about 57 KB for each side.
 - `rollupWorkerCore` rejects with `WPT_WORKER_ENCODE` when the worker code can not be encoded (a lone surrogate in the source), instead of writing a worker with damaged text.
 - `cleanFolder` and the functions that use it: the folder is refused as before, but when its state can not be read before it is emptied, the message no longer has `syscall[...]`. `genDocsDist` refuses with `WPT_CLEAN_FOLDER` when the real location of the source or the target can not be resolved.
 - `genDocsExams` and `genDocsDist`: a failed copy now gives the message `can not copy file[...] to [...]: code[...]` with the same `code` as before (`WPT_DOCS_COPY` when there is none). A folder that can not be read while files are listed gives `can not read folder[...] or its subfolders: code[...]` with the `code` of the file system (`WPT_DOCS_READ` when there is none).
+- `genDocsExams` and `genDocsDist`: when a folder is in the place of a file to be written, the `code` is `EISDIR` (before, `EPERM` on Windows). When a listed file is gone before it is copied, or the folder to be listed is gone, the `code` is `ENOENT` (before, `WPT_DOCS_COPY` or `WPT_DOCS_READ`), and the message ends with what the path must be, such as `invalid fpSrc: must be an existing file`.
+- `cleanFolder` and the functions that use it refuse, with `WPT_CLEAN_FOLDER` and `code[EINVAL]` in the message, a target folder that exists while the system reports its real path as missing. Before, the folder was emptied when the system reported `ENOENT`.
 
 ### No actions in example pages
 - `parseVueCode` no longer reads the `'actions'` array of an example component, and its result has no `action` key.
