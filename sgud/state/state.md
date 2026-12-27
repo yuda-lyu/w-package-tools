@@ -19,6 +19,7 @@
 | worker 產物之監聽者拋錯不中斷其餘派發(晚於 1.1.41;排程第 1210 項) | `src/rollupWorkerCore.mjs`(`emitEv`)、`src/wpf_evEmit.umd.js` | R34 | `test/unit-workerListener.test.mjs`(15) | 已套;派發函數以文字內嵌,不受使用者之 `external` 影響;只影響新產製之產物,每個 worker 產物因內嵌而變大(量見 R34) |
 | 單一 html 檔:程式以明文內嵌(晚於 1.1.42;排程第 1666 項,Gitea #425) | `src/genInlineScript.mjs`、`src/splitInlineScripts.mjs`、`src/rollupVueToHtml.mjs`(`bInline`、`fpVue`) | R35 | `test/unit-inlineScript.test.mjs`(9)、`test/e2e-inlineHtml.test.mjs`(3) | 已套 |
 | 產生說明文件之記憶體用量:jsdoc 外掛(晚於 1.1.42;排程第 1690 項) | `src/jsdocInlineTags.cjs`、`.jsdoc` | R36 | `test/unit-jsdocInlineTags.test.mjs`(2) | 已套;本套件之 `.jsdoc` 以 `src/` 之路徑載入 |
+| 被打包之 lodash-es 與原始碼形式同一行為(晚於 1.1.43;排程第 1696 項) | `src/lodashPatch.mjs`、`src/rollupFile.mjs` | R37 | `test/unit-lodashPatch.test.mjs`(9) | 已套;各套件以新版重建後才生效 |
 | 免編譯 parfor | `src/parfor.mjs` | R4、R8 | `test/parfor.test.mjs` | 已套;worker 端反序列化失敗整批懸置屬設計限制 |
 | 產製 API 之錯誤回報(不吞錯、`WPT_` 碼 Error、暫存檔清理留痕) | `src/wptCommon.mjs` 及各 `rollup*.mjs` | R9、R19、R20 | `test/unit-buildError.test.mjs`、`unit-rejectShape.test.mjs`、`unit-tempCleanup.test.mjs` | 已套 |
 | rollupFile 回傳程式碼模式、路徑、targets | `src/rollupFile.mjs`、`src/rollupCode.mjs` | R14、R15 | `test/unit-rollupFileReturnCode.test.mjs`、`rollupCode.test.mjs` | 已套;`rollupCode.test.mjs` 之 gVue1、gAsync2 為語意斷言(pt395),gBase1、gBase2、gAsync1 仍逐字比對預期檔(現狀指紋,已知缺口) |
@@ -55,6 +56,7 @@
 
 ## 最近一次驗證
 
+- 2026-12-28(R37;排程第 1696 項):全套 `npm test`(`quiet-run --lock`) **1154 passing、1 pending、0 failing**,exit 0,約 8 分
 - 2026-12-27(R35 單一 html 檔、R36 jsdoc 外掛、四個內附 bundle 換入 wsemi 1.9.128;排程第 1666、1690、1600 項):全套 `npm test`(`quiet-run --lock`)**1145 passing、1 pending、0 failing**(pending 同下),exit 0,11 分(整機滿載),Node v26.15.1;產文件最大用量 207 MB;eslint 0;readme-lint 通過。
 - 2026-12-23 pt1494b(兩份審計之發現:R32 互通改由外掛導向虛擬模組、R33 寫入位置之選項嚴格與必須參數、R34 派發函數以文字內嵌、R18 工作目錄上層以檔案識別比對;排程第 1494 項):全套 `npm test`(`quiet-run --lock`)**1128 passing、1 failing、1 pending**(共 1130 案;pending 為 `unit-pathInside` 之 posix 大小寫列),exit 1,Node v26.15.1。紅案為 `unit-buildError` 之 rollupVueToHtml 案(斷言釘著已改之訊息),其後已修,並改為輸入檔不存在時先於清空即拒。修後之全套 **1129 passing、1 pending、0 failing**;發布包解開之目錄(另行安裝相依)全套 1130 案同樣通過(1 pending;`e2e-workerBrowser` 15 案因該處裝到較新之 playwright 而無對應瀏覽器,改裝與本倉庫同版後單獨補跑);`unit-workerListener` 單檔連跑 20 次皆 15 passing。**未做(待辦)**:mutcheck(分六組共 636 變異),於發布後補跑。同一份測試對 pt1494 版(紅/總數):externalInterop 41/172、optCheck 21/48、cleanFolder 14/74、workerListener 4/15、genDocsDist 2/32、genDocsExams 1/71、rejectShape 36/71。全庫唯讀試建(對已發布版 1.1.41)138/138 完成:只在新版失敗 0,兩版皆失敗 1,不同 248 檔全部歸因於互通與內嵌派發函數。eslint 0;JSDoc 解析 0 錯誤;readme-lint 通過。
 - 2026-12-23 pt1494(R32 互通、R33 `opt` 檢測、R34 監聽者拋錯、內附 wsemi 1.9.80 → 1.9.123;排程第 1494、818、1210、1441、1440 項):全套 `npm test`(`quiet-run --lock`)**1023 passing、1 pending**(pending 為 `unit-pathInside` 之 posix 大小寫列),exit 0,Node v26.15.1。同一份測試對修前版(紅/總數):externalInterop 38/103、optCheck 26/32、workerListener 7/9、genDocsDist 3/33、genDocsExams 1/73(綠者為行為保持)。全庫唯讀試建 138 套件:沒有舊版能建而新版失敗者;產物檔 100 個逐位元組相同、238 個只差互通輔助函數、12 個為 worker 產物(`evEmit` 內嵌與 wpf 換版)。mutcheck 分六組(內附 bundle 不列入):362 個變異首輪殺 323、存活 39(補案 24 重跑皆轉被殺、等價 15)、逾時 0。eslint 改動檔 0;JSDoc 解析 0 錯誤;readme-lint 通過。

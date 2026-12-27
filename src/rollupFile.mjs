@@ -18,6 +18,7 @@ import rollupBabel from './rollupBabel.mjs' //取代@rollup/plugin-babel(其peer
 import getPks from './getPks.mjs'
 import { genBuildCheck } from './buildCheck.mjs'
 import { genExternalInterop } from './externalInterop.mjs'
+import lodashPatch from './lodashPatch.mjs' //被打包之lodash-es於umd、cjs產物內與原始碼形式同一行為, 帳本R37
 import { rejectWpt, isPathStr, msgOptPath, snapOpt, readOptReplace, KEY_NODE_ENV, MSG_INVALID_REPLACE } from './wptCommon.mjs'
 
 
@@ -298,6 +299,9 @@ async function rollupFileCore(opt = {}, internal = {}) {
     if (extIn === 'vue') {
         plugins.push(rollupVue())
     }
+
+    //lodashPatch, 被打包之lodash-es不看產物外層之exports與module(帳本R37): 否則umd、cjs產物內cloneDeep、merge對Buffer得到共用記憶體之值, 與原始碼形式不同
+    plugins.push(lodashPatch())
 
     plugins.push(commonjs())
 

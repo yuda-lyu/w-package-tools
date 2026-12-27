@@ -181,3 +181,17 @@
   4. 各套件於 `.jsdoc` 之 `plugins` 加 `node_modules/w-package-tools/src/jsdocInlineTags.cjs`(本套件為 `src/jsdocInlineTags.cjs`).
 - **測試**:`test/unit-jsdocInlineTags.test.mjs`(2 案:八種標籤寫法之產出逐檔相同;堆積上限 320 MB 時未用外掛者中止而用外掛者完成).
 - **升級 jsdoc 時**:重跑上列測試;第 2 案之「未用外掛者中止」轉紅者,表示 jsdoc 已自行修正,可移除本外掛.
+
+### R37 被打包之 lodash-es:產物與原始碼形式同一行為
+
+(2026-12-28 排程第 1696 項新增;緣由:w-orm 系列發現打包後之 `cloneDeep` 使 `Buffer` 共用記憶體.)
+
+- **原因**:`_cloneBuffer.js`、`isBuffer.js`、`_nodeUtil.js` 以 `typeof exports` 判斷自己是否為 CommonJS 模組.原始碼為 ES 模組,為否;umd、cjs 產物於 Node 載入時看得到產物外層之 `exports` 與 `module`,變為是,`Buffer` 改走 `buffer.slice()`(同一塊記憶體).各套件之測試多以 `src` 執行,測不出.
+- **規則**:
+  1. 打包 lodash-es 一律經 `lodashPatch`:含該判斷之檔最前方宣告同名區域變數 `exports`、`module`(值為 `undefined`),rollup 合併時自動改名.不比對其程式碼之寫法,lodash 改版不會使修正靜默失效.
+  2. `Buffer` 因此由 `_cloneTypedArray.js` 複製;其 `new typedArray.constructor(` 對 `Buffer` 為已棄用之 `new Buffer()`(產物不在 `node_modules` 內者印一次 DEP0005),改用 `Buffer.from(緩衝區, 位移, 長度)`.字樣對不上時不改,只多一次警告.
+  3. 兩者加於首列之前而不增列.
+  4. 只處理 `node_modules/lodash-es/` 直下之 `.js`;使用者自己之程式碼與其他套件不變.
+- **已知限制**:CommonJS 版之 `lodash` 經 commonjs 外掛打包者不在此內(自有套件只有 w-auto-sequelize 使用,且其不複製 `Buffer`).lodash 不支援之型別(`BigInt64Array` 於最外層得空物件)照舊.
+- **盤點**:`git grep -n "typeof exports" -- src`(本庫自己之產碼模板除外,不得另有判斷 lodash 環境之處);lodash-es 升版後以 `grep -l "typeof exports" node_modules/lodash-es/*.js` 核對仍為上列三檔.
+- **測試**:`test/unit-lodashPatch.test.mjs`(9 案:umd、cjs × 壓縮與否於 Node 載入,各函數之結果與原始碼形式逐項相同;瀏覽器環境;不印警告;使用者程式碼不受影響;不增列).對 1.1.43 之 `src`:標[紅]之 5 案皆紅,標[對照]之 3 案皆綠.

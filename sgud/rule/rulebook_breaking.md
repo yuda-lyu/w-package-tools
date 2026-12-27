@@ -6,6 +6,7 @@
 
 | 日期 | 變更 | 可觀察差異 | 生效條件 |
 |---|---|---|---|
+| 2026-12-28 排程第 1696 項(`package.json` 為 1.1.43 時) | R37:被打包之 lodash-es 不再依產物外層之 `exports` 改變行為 | umd、cjs 產物於 Node 載入時,`cloneDeep`、`merge` 之 `Buffer` 不再與原值共用記憶體;`isEqual(Buffer, Uint8Array)` 內容相同者兩種順序皆為 `true`;lodash 之 `isBuffer` 恆為 `false` | 使用端以新版重建 |
 | 2026-12-23 排程第 1494 項 pt1494b(`package.json` 為 1.1.41 時;與下列同一版) | R32 改機制(被打包之 CommonJS 之 `require` 恆得整體、相對路徑之外部亦生效、帶 `__esModule` 之函數取 `default`);R33 寫入位置之選項為嚴格、`parfor`／`rollupVueToHtml` 之無效 `opt` 視為未給、`parfor`／`rollupCode` 之必須參數檢查;R18 工作目錄及其上層之任何寫法皆拒;R19 部分訊息改寫;R34 內嵌方式 | `fdTar: ''` 等由取預設或回傳程式碼改為拒絕;`parfor` 之 `jobs` 為物件、數字者由永不落定改為 `WPT_INVALID_JOBS`,為 TypedArray、類陣列者亦拒;`opt.fpSrc is not file`、`opt.type need to set` 等訊息文字改變(碼不變) | 升級本套件即生效;產物之改變於各套件重建時 |
 | 2026-12-23 排程第 1494、818、1210、1441、1440 項 pt1494(`package.json` 為 1.1.41 時) | R32:外部套件之預設匯入取其 `default`;R33:公開入口之 `opt` 非一般物件即拒、鍵為 `null` 取預設、`addVersion` 無效版本拋錯;R34:worker 監聽者拋錯不中斷;R18:內附 wsemi 1.9.80 → 1.9.123 並刪除自寫版 | 見 README〈Breaking changes〉前三節。以預設匯入引用「只有 ESM 或帶 `__esModule`＋`default`」之外部套件者,重建後 X 由命名空間物件變為其 `default`(原以 `X.default` 繞過者須跟改);worker 與 parfor 產物變大;監聽者回傳被拒之 promise 由未處理之拒絕改為交 `error` 監聽者;`error` 監聽者自身拋錯由宿主結束改為只印一行;覆寫 `emit` 者內部事件改經覆寫版;清空前置讀取失敗與複製失敗之訊息改變 | 升級本套件即生效;產物之改變於各套件重建時 |
 | 2026-12-22(未發布、未改版) | R31:`parseVueCode` 回傳去除 `action`;`extractHtml` 去除 `opt.action`、`opt.fpAction` | 不再產生 `test-action/*.action.json`;舊呼叫端仍給此二選項者不報錯、不寫檔;範例 `data` 內仍有 `'actions'` 者如一般資料留在頁面 | 使用端移除 `toolg/gExtractHtml.mjs` 之相關列、範例之 `'actions'`、`test-action/` |

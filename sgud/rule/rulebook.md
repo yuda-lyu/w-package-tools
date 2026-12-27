@@ -11,7 +11,7 @@
 | `rulebook.md`(本檔) | 總說明、分冊索引、已確立的單一擁有者、已知缺陷與限制 | 〈二、已確立的單一擁有者〉、〈四之一、缺陷〉、〈四之二、設計限制〉 |
 | `rulebook_inventory.md` | 各條之盤點指令、測試指令與現值(改動涉及某條時,動工前後各跑一次) | 〈盤點指令總表〉 |
 | `rulebook_worker.md` | 輸入空間之軸、worker 之監聽與終止、隔離、資源釋放、方法呼叫之 this、事件、parfor | 〈〇、輸入空間之軸〉、R1～R4、R7、R8、R10、R13、R34 |
-| `rulebook_bundle.md` | 補全解析、換行、名稱只作資料、建置期檢查、回傳程式碼模式、targets、引用類、import.meta、匯出形狀、建置機路徑、外部套件預設匯入、內嵌於 html | R5、R6、R11、R12、R14～R17、R29、R30、R32、R35 |
+| `rulebook_bundle.md` | 補全解析、換行、名稱只作資料、建置期檢查、回傳程式碼模式、targets、引用類、import.meta、匯出形狀、建置機路徑、外部套件預設匯入、內嵌於 html、說明文件之記憶體、打包之 lodash | R5、R6、R11、R12、R14～R17、R29、R30、R32、R35～R37 |
 | `rulebook_option.md` | babel 轉譯隔離、`opt.replace`、公開入口之 opt 檢測 | R25、R27、R33 |
 | `rulebook_clean.md` | 清空失敗即錯誤、內附 wsemi 之取用、暫存檔清理留痕、路徑在基準夾內之判定 | R18、R20、R26 |
 | `rulebook_error.md` | 錯誤一律往外拋、`WPT_` 碼 | R9、R19 |
@@ -39,6 +39,7 @@
 | 外部套件預設匯入之取值(R32) | `src/externalInterop.mjs` 之 `genExternalInterop` | 內部用,不入 jsdoc;由 `rollupFileCore` 取用其 `plugin` 與 `external` |
 | 程式碼內嵌於 html 之 script 標籤(R35) | `src/genInlineScript.mjs`、`src/splitInlineScripts.mjs` | 公開;他處不得自行拼 `<script>` 加程式碼,不得以 `data:` 網址內嵌 |
 | 產生說明文件之記憶體用量(R36) | `src/jsdocInlineTags.cjs` | 公開,供各套件之 `.jsdoc` 載入;各套件不得自備同類外掛(wsemi 於 1.9.128 之 `toolg/jsdocInlineTags.cjs` 為先行版,其下一版改用本檔並刪除) |
+| 被打包之 lodash-es 與原始碼形式同一行為(R37) | `src/lodashPatch.mjs` 之 `lodashPatch` | 內部用,不入 jsdoc;由 `rollupFileCore` 掛於 commonjs 外掛之前;各套件不得於自己之建置腳本另改 lodash |
 | worker 產物發送事件(R34) | `wrapWorker` 之 `emitEv` | outer 不直接 `ev.emit(…)` |
 | worker 致命失敗之處置(標記死亡、整批 reject、emit error) | `wrapWorker` 之 `emitFatal` | 新增致命路徑一律經此 |
 | pending 之登記與 settle | `wrapWorker` 之 `pendings`(以呼叫 id 為鍵):正常 settle 在 `recvMessage` 之 return,異常清理在 `rejectPendings` | emitError、terminate、messageerror 皆經 rejectPendings;不經對外之 ev |

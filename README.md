@@ -34,6 +34,7 @@ A tool for build packages.
 | genInlineScript | code | 產生以明文內嵌程式碼之script標籤字串，供製作可離線開啟之單一html檔 |
 | getPks | [fn] | 取得package.json資料物件 |
 | getReadme | [fn] | 讀取readme資料物件 |
+| lodashPatch |  | 產生rollup外掛，使被打包之lodash-es與其原始碼形式(ES模組)同一行為(帳本R37)，內部共用不對外 |
 | modifyReadme | [fnRM], [fnPks] | 更新readme內cdn連結、版號與API標記區 |
 | parfor | fpWorker, jobs, [opt], [opt.takeLimit], [opt.initData], [opt.cb], [opt.returnResult] | 輕量持久 worker pool 平行執行器,用原生 worker_threads 把 CPU 密集計算分散到多核心,免任何編譯步驟 |
 | rollupBabel | [babelOptions] | 以babel轉譯模組之rollup外掛 |
@@ -161,6 +162,13 @@ Add one line to `plugins` in `.jsdoc`:
 Measured with 560 links on a page of 3.6 million characters: 4.2 GB without the plugin, 0.8 GB with it.
 
 ## Breaking changes
+
+### Bundled lodash and binary data (versions later than 1.1.43)
+- This is about `lodash-es` inside the `umd` and `cjs` output of every build function, when the output is loaded by Node.js. `lodash-es` looks for `exports` to find out whether it is a CommonJS module. In the bundle it saw the `exports` of the output file and behaved differently from the same code run as source.
+- Before, `cloneDeep` and `merge` gave a `Buffer` that shares its memory with the original: a change of the copy also changed the original. Now the copy has its own memory, as in the source. Other typed arrays were always copied.
+- `isEqual` of a `Buffer` and a `Uint8Array` with the same content was `false` or `true` depending on the order of the arguments. Now it is `true` in both orders, as in the source.
+- `isBuffer` of `lodash-es` is now always `false` in the output, as in the source. Use `Buffer.isBuffer`.
+- Packages get this when they are built again with this version. The output for browsers behaves as before.
 
 ### Default import of external packages
 - This is about the `umd`, `cjs`, `amd` and `iife` output of every build function, and about the default import of a package or file listed in `external`: `import X from 'pkg'`, `import { default as X } from 'pkg'`, `export { default } from 'pkg'` and `export { default as X } from 'pkg'`. Before, `X` was always the whole value that `require('pkg')` (or the global variable) returns. For a package that only has ES modules, or a CommonJS file with `__esModule`, that is an object with all exports, so the code failed with `TypeError: X is not a constructor` or `X is not a function`.
