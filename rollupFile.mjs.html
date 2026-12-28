@@ -66,11 +66,42 @@ import getPks from './getPks.mjs'
 import { genBuildCheck } from './buildCheck.mjs'
 import { genExternalInterop } from './externalInterop.mjs'
 import lodashPatch from './lodashPatch.mjs' //被打包之lodash-es於umd、cjs產物內與原始碼形式同一行為, 帳本R37
-import { rejectWpt, isPathStr, msgOptPath, snapOpt, readOptReplace, KEY_NODE_ENV, MSG_INVALID_REPLACE } from './wptCommon.mjs'
+import { rejectWpt, wptError, isPathStr, msgOptPath, snapOpt, readOptReplace, KEY_NODE_ENV, MSG_INVALID_REPLACE } from './wptCommon.mjs'
 
 
 // let babelForJs = babel
 // let babelForVue2 = babel
+
+
+//findFpSrc, 內部用: 由opt之fpSrc, 或fdSrc與fn, 取得欲轉譯檔之絕對路徑(相對者以cwd起算), 不為既有檔即拋錯; 供rollupFile與rollupFiles(清空輸出夾之前先逐檔檢測, 帳本R39)共用, opt須為snapOpt之快照
+//  fdSrc給定即須為既存資料夾(路徑不可用即拒絕, 不靜默改用'./'), 未給才為'./'
+//  訊息不含傳入之路徑(V20), 絕對路徑另置於錯誤物件之fpSrc欄位供辨識是哪一檔(rollupFiles逐檔轉譯)
+function findFpSrc(opt, cwd) {
+    let fpSrc = ''
+    let msg = ''
+    if (w.isestr(opt.fpSrc)) {
+        fpSrc = path.resolve(cwd, opt.fpSrc)
+        msg = 'invalid opt.fpSrc: must be an existing file'
+    }
+    else {
+        let fdSrc = './' //工作目錄本身可為連結(fsIsFolder不收), 故未給者不檢查
+        if (w.isestr(opt.fdSrc)) {
+            fdSrc = opt.fdSrc
+            if (!w.fsIsFolder(path.resolve(cwd, fdSrc))) {
+                throw wptError('WPT_INVALID_FDSRC', `invalid opt.fdSrc[${fdSrc}]: not a folder`)
+            }
+        }
+        if (!isPathStr(opt.fn)) {
+            throw wptError('WPT_INVALID_FPSRC', msgOptPath('fn'))
+        }
+        fpSrc = path.resolve(cwd, fdSrc, opt.fn)
+        msg = 'invalid opt.fn: must be an existing file in opt.fdSrc'
+    }
+    if (!w.fsIsFile(fpSrc)) {
+        throw Object.assign(wptError('WPT_INVALID_FPSRC', msg), { fpSrc })
+    }
+    return fpSrc
+}
 
 
 /**
@@ -88,7 +119,7 @@ import { rejectWpt, isPathStr, msgOptPath, snapOpt, readOptReplace, KEY_NODE_ENV
  * @param {Object} opt 輸入設定物件
  * @param {String} opt.fn 輸入原始碼檔案名稱字串，檔案需含副檔名，不含所在資料夾
  * @param {String} [opt.fdSrc='./'] 輸入原始碼檔案所在資料夾字串，給定時須為既存資料夾否則reject(不改用'./')，未給才為'./'，預設'./'
- * @param {String} [opt.fdTar=null] 輸入轉譯檔案至儲存資料夾字串，給定時為寫檔模式(資料夾不存在則建立，為檔案或無法建立則reject)並回傳'finish'；未給(undefined、null)時為回傳程式碼模式，於記憶體產出、不寫入任何檔案且不產生sourcemap，回傳轉譯後程式碼字串；給了而無效(空字串、非字串、含NUL字元、讀取拋錯)即reject(WPT_INVALID_OPT)，不視為未給，預設null
+ * @param {String} [opt.fdTar=null] 輸入轉譯檔案至儲存資料夾字串，給定時為寫檔模式(資料夾不存在則於各項輸入檢測通過後建立，為檔案或無法建立則reject)並回傳'finish'；未給(undefined、null)時為回傳程式碼模式，於記憶體產出、不寫入任何檔案且不產生sourcemap，回傳轉譯後程式碼字串；給了而無效(空字串、非字串、含NUL字元、讀取拋錯)即reject(WPT_INVALID_OPT)，不視為未給，預設null
  * @param {String} [opt.nameDistType=''] 輸入轉譯檔案名稱格式字串，可選'kebabCase'，預設''
  * @param {Function} [opt.hookNameDist=null]  輸入強制指定轉譯檔案名稱函數，預設null，會複寫nameDistType之處理結果
  * @param {String} [opt.format='umd'] 輸入轉譯格式字串，可選'umd'、'iife'、'es'，預設'umd'
@@ -109,9 +140,15 @@ import { rejectWpt, isPathStr, msgOptPath, snapOpt, readOptReplace, KEY_NODE_ENV
  * @param {Boolean} [opt.bLog=true] 輸入是否顯示預設log布林值，預設true
  */
 async function rollupFile(opt = {}) {
+    return rollupFileAt(opt)
+}
+
+
+//rollupFileAt, 內部用(非公開API): 同rollupFile, 另收internal(見rollupFileCore)
+async function rollupFileAt(opt, internal = {}) {
 
     //rollupFileCore
-    let r = await rollupFileCore(opt)
+    let r = await rollupFileCore(opt, internal)
 
     //回傳程式碼模式回傳程式碼, 寫檔模式回傳'finish'
     if (r.bReturnCode) {
@@ -122,8 +159,10 @@ async function rollupFile(opt = {}) {
 
 
 //rollupFileCore, 內部用(非公開API): 轉譯並回傳{ bReturnCode, code, exports }, exports為rollup之chunk.exports(回傳程式碼模式才有), 供rollupWorkerCore於建置期檢查預設匯出; 此資訊不經公開opt交出
-//  internal: 內部呼叫者之設定(不經公開opt), { workerInner: rollupWorkerCore之inner之runin('nodejs'或'browser'), 建置期另檢查inner不得使用import.meta.url、瀏覽器inner不得引用外部模組(帳本R16③、R17③) }
+//  internal: 內部呼叫者之設定(不經公開opt), { workerInner: rollupWorkerCore之inner之runin('nodejs'或'browser'), 建置期另檢查inner不得使用import.meta.url、瀏覽器inner不得引用外部模組(帳本R16③、R17③),
+//    cwd: 公開入口進入時之工作目錄, 於公開入口進入後才(await之後)呼叫者須給, 未給為呼叫當下者; 相對路徑與package.json皆以此為準, 建置途中宿主改變工作目錄不影響(帳本R38) }
 async function rollupFileCore(opt = {}, internal = {}) {
+    let cwd = internal.cwd ?? process.cwd()
 
     //snapOpt, opt之檢測與快照(帳本R33), 其後只用快照
     let so = snapOpt(opt, ['fdTar'])
@@ -145,56 +184,16 @@ async function rollupFileCore(opt = {}, internal = {}) {
     }
 
     //pkg
-    let pkg = getPks()
+    let pkg = getPks(path.resolve(cwd, './package.json'))
 
     //env
     let env = process.env.NODE_ENV
 
-    //fdTar, 給定即為寫檔模式, 資料夾不存在則建立, 為檔案或無法建立即reject: 不可靜默改走回傳程式碼模式而不產出(呼叫端以為已寫檔, 等同吞錯); 未給才為回傳程式碼模式
-    let fdTar = _.get(opt, 'fdTar', null)
-    let bReturnCode = false
-    if (w.isestr(fdTar)) {
-        if (!w.fsIsFolder(fdTar)) {
-            w.fsCreateFolder(fdTar) //失敗時不拋錯(回傳error物件), 由下方之檢查判定
-        }
-        if (!w.fsIsFolder(fdTar)) {
-            return rejectWpt('WPT_INVALID_FDTAR', `invalid opt.fdTar[${fdTar}]: not a folder and can not be created`)
-        }
-    }
-    else {
-        fdTar = ''
-        bReturnCode = true
-    }
-
     //fn
     let fn = opt.fn ?? '' //null同未給
 
-    //fpSrc, 欲轉譯的檔案; 未給fpSrc時以fdSrc與fn組成, fdSrc給定即須為既存資料夾(路徑不可用即reject, 不靜默改用'./'), 未給才為'./'
-    let fpSrc = ''
-    if (w.isestr(_.get(opt, 'fpSrc', null))) {
-        fpSrc = opt.fpSrc
-    }
-    else {
-        let fdSrc = _.get(opt, 'fdSrc', null)
-        if (w.isestr(fdSrc)) {
-            if (!w.fsIsFolder(fdSrc)) {
-                return rejectWpt('WPT_INVALID_FDSRC', `invalid opt.fdSrc[${fdSrc}]: not a folder`)
-            }
-        }
-        else {
-            fdSrc = './'
-        }
-        if (!isPathStr(fn)) {
-            return rejectWpt('WPT_INVALID_FPSRC', msgOptPath('fn'))
-        }
-        fpSrc = path.resolve(fdSrc, fn)
-    }
-
-    //check, 訊息不含傳入之路徑(V20), 絕對路徑另置於錯誤物件之fpSrc欄位供辨識是哪一檔(rollupFiles逐檔轉譯)
-    if (!w.fsIsFile(fpSrc)) {
-        let msg = fpSrc === opt.fpSrc ? 'invalid opt.fpSrc: must be an existing file' : 'invalid opt.fn: must be an existing file in opt.fdSrc'
-        return rejectWpt('WPT_INVALID_FPSRC', msg, { fpSrc: path.resolve(fpSrc) })
-    }
+    //fpSrc, 欲轉譯的檔案, 不可用即reject(async函數內拋錯)
+    let fpSrc = findFpSrc(opt, cwd)
 
     //console
     if (bLog) {
@@ -220,6 +219,20 @@ async function rollupFileCore(opt = {}, internal = {}) {
     let hookNameDist = _.get(opt, 'hookNameDist', null)
     if (_.isFunction(hookNameDist)) {
         nameDist = hookNameDist(nameDist, nameTrue, fn)
+    }
+
+    //fdTar, 給定即為寫檔模式, 資料夾不存在則建立, 為檔案或無法建立即reject: 不可靜默改走回傳程式碼模式而不產出(呼叫端以為已寫檔, 等同吞錯); 未給才為回傳程式碼模式
+    //  置於replace、來源檔與檔名回呼之後: 輸入無效時不留下空資料夾(帳本R39)
+    let fdTar = ''
+    let bReturnCode = !w.isestr(opt.fdTar)
+    if (!bReturnCode) {
+        fdTar = path.resolve(cwd, opt.fdTar)
+        if (!w.fsIsFolder(fdTar)) {
+            w.fsCreateFolder(fdTar) //失敗時不拋錯(回傳error物件), 由下方之檢查判定
+        }
+        if (!w.fsIsFolder(fdTar)) {
+            return rejectWpt('WPT_INVALID_FDTAR', `invalid opt.fdTar[${opt.fdTar}]: not a folder and can not be created`)
+        }
     }
 
     //format
@@ -354,7 +367,7 @@ async function rollupFileCore(opt = {}, internal = {}) {
 
     if (runin === 'browser' &amp;&amp; bNodePolyfill) {
         //要放在commonjs之後否則無法處理require語法
-        plugins.push(rollupNodePolyfills())
+        plugins.push(rollupNodePolyfills(cwd))
     }
 
     if (true) {
@@ -486,7 +499,7 @@ async function rollupFileCore(opt = {}, internal = {}) {
         fpTar = path.resolve(fdTar, `${nameDist}.${format}.${extOut}`)
     }
     else {
-        fpTar = `./temp-${w.genID()}`
+        fpTar = path.resolve(cwd, `./temp-${w.genID()}`)
     }
     // console.log('fpTar', fpTar)
 
@@ -553,7 +566,7 @@ async function rollupFileCore(opt = {}, internal = {}) {
 }
 
 
-export { rollupFileCore }
+export { findFpSrc, rollupFileAt, rollupFileCore }
 export default rollupFile
 </code></pre>
         </article>
@@ -569,7 +582,7 @@ export default rollupFile
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 06:48:30 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 18:27:12 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
