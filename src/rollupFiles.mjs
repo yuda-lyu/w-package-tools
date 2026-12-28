@@ -1,19 +1,20 @@
-import _ from 'lodash-es'
+import path from 'path'
 import w from './wsemip.umd.js'
-import rollupFile from './rollupFile.mjs'
+import { findFpSrc, rollupFileAt } from './rollupFile.mjs'
 import { cleanFolderStrict } from './buildCheck.mjs'
-import { rejectWpt, snapOpt, readOptReplace, MSG_INVALID_REPLACE } from './wptCommon.mjs'
+import { rejectWpt, isPathStr, snapOpt, readOptReplace, MSG_INVALID_REPLACE } from './wptCommon.mjs'
 
 
 /**
  * 使用rollup轉譯檔案
  *
  * 建置期檢查同rollupFile，fns各檔即入口(format非es、system時，任一檔同時有default與具名匯出即reject)。
+ * 各項輸入皆先於清空fdTar檢測，任一無效即reject且不更動fdTar。
  *
  * @param {Object} opt 輸入設定物件
- * @param {String|Array} opt.fns 輸入原始碼檔案名稱字串陣列，各檔案含副檔名，不含所在資料夾
- * @param {String} [opt.fdSrc='./'] 輸入原始碼檔案所在資料夾字串，預設'./'
- * @param {String} [opt.fdTar=null] 輸入轉譯檔案至儲存資料夾字串，給定時先清空該資料夾(不存在則建立)，清空失敗(含暫時性占用重試後仍失敗)即reject且不建置；未給(undefined、null)時不清空且為回傳程式碼模式；給了而無效(空字串、非字串、含NUL字元、讀取拋錯)即reject(WPT_INVALID_OPT)，不視為未給，預設null
+ * @param {String|Array} opt.fns 輸入原始碼檔案名稱字串或非空之字串陣列，各檔案含副檔名，不含所在資料夾；非此類(空字串、空陣列、任一項非字串或為空字串)即reject(WPT_INVALID_FNS)，任一檔不存在亦reject(WPT_INVALID_FPSRC)
+ * @param {String} [opt.fdSrc='./'] 輸入原始碼檔案所在資料夾字串，給定時須為既存資料夾否則reject(WPT_INVALID_FDSRC)，預設'./'
+ * @param {String} [opt.fdTar=null] 輸入轉譯檔案至儲存資料夾字串，給定時先清空該資料夾(不存在則建立)，清空失敗(含暫時性占用重試後仍失敗)即reject且不建置；任一來源檔位於該資料夾之內(連結解開後再判定一次)即reject(WPT_CLEAN_FOLDER)而不清空；未給(undefined、null)時不清空且為回傳程式碼模式；給了而無效(空字串、非字串、含NUL字元、讀取拋錯)即reject(WPT_INVALID_OPT)，不視為未給，預設null
  * @param {String} [opt.nameDistType=''] 輸入轉譯檔案名稱格式字串，可選'kebabCase'，預設''
  * @param {Function} [opt.hookNameDist=null]  輸入強制指定轉譯檔案名稱函數，預設null，會複寫nameDistType之處理結果
  * @param {String} [opt.format='umd'] 輸入轉譯格式字串，可選'umd'、'iife'、'es'，預設'umd'
@@ -34,6 +35,9 @@ import { rejectWpt, snapOpt, readOptReplace, MSG_INVALID_REPLACE } from './wptCo
  */
 async function rollupFiles(opt = {}) {
 
+    //cwd, 進入時即取定(帳本R38): 各檔依序轉譯, 其間宿主改變工作目錄不影響其後各檔
+    let cwd = process.cwd()
+
     //snapOpt, opt之檢測與快照(帳本R33), 其後只用快照
     let so = snapOpt(opt, ['fdTar'])
     if (!so.ok) {
@@ -43,12 +47,13 @@ async function rollupFiles(opt = {}) {
 
     //fns
     let fns = opt.fns
-    if (_.isString(fns)) {
+    if (typeof fns === 'string') {
         fns = [fns]
     }
 
-    //check, fns須為字串或陣列(物件容器仍沿用pmSeries之處理): 於清空fdTar之前檢查並以帶碼Error拒絕, 否則先清空輸出資料夾, 其後由wsemip之pmSeries以字串'rs is not an array or object'拒絕, 無堆疊亦無碼而不被下游偵測(帳本R19站點29)
-    if (!w.isarr(fns) && !w.isobj(fns)) {
+    //check, fns須為字串或非空之陣列(物件容器仍沿用pmSeries之處理), 各項為路徑字串: 於清空fdTar之前檢查並以帶碼Error拒絕(帳本R19站點29、R39)
+    let vs = w.isarr(fns) || w.isobj(fns) ? Object.values(fns) : []
+    if (vs.length === 0 || !vs.every(isPathStr)) {
         return rejectWpt('WPT_INVALID_FNS', 'invalid opt.fns: need a file name string or an array of file name strings')
     }
 
@@ -58,9 +63,12 @@ async function rollupFiles(opt = {}) {
         return rejectWpt('WPT_INVALID_REPLACE', MSG_INVALID_REPLACE)
     }
 
-    //cleanFolderStrict, 給定fdTar(寫檔模式)時先清空, 失敗(含暫時性占用重試後仍失敗)即reject, 不續行建置(帳本R18); 未給fdTar為回傳程式碼模式, 不清空
+    //fpsSrc, 各來源檔皆須存在, 先於清空fdTar檢測(帳本R39), 不可用即reject(async函數內拋錯)
+    let fpsSrc = vs.map((fn) => findFpSrc({ ...opt, fn }, cwd))
+
+    //cleanFolderStrict, 給定fdTar(寫檔模式)時先清空, 失敗(含暫時性占用重試後仍失敗、來源檔在其內)即reject, 不續行建置(帳本R18); 未給fdTar為回傳程式碼模式, 不清空
     if (w.isestr(opt.fdTar)) {
-        cleanFolderStrict(w, opt.fdTar)
+        cleanFolderStrict(w, path.resolve(cwd, opt.fdTar), { fpsSrc })
     }
 
     //pmSeries, 建置錯誤原樣往外拋(同rollupFile), 呼叫端才能中止後續產製; 註: 目標資料夾已於開頭清空, 失敗時其內為空或僅有先前檔案之產物
@@ -70,7 +78,7 @@ async function rollupFiles(opt = {}) {
             o.replace = rep.values //檢測當下之快照, 使各檔用同一份(opt之快照只及於鍵, 不及於replace內之值)
         }
         o.fn = fn
-        return rollupFile(o)
+        return rollupFileAt(o, { cwd })
     })
 
 }

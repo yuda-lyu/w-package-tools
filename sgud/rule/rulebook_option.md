@@ -78,3 +78,16 @@
 - **站點全集與判準**:`snapOpt` 9 站、`readOpt` 2 站(頂部表 R33);`modifyReadme`、`getFiles`、`getPks`、`setPks`、`parseVueCode`、`cleanFolder`、`getReadme`、`kebabPropsVueTemp`、`addVersion` 不收 `opt`(不套)。產製之 parfor 執行期函數 `parfor(pgs, opt)`(`genParforCode` 模板)未套:屬產物之介面,不在本規則範圍。`_.get(opt, 鍵, null)` 其後皆有型別判定並取預設(不改);無型別判定而內插者(`extractHtml` 14 鍵、`rollupVueToHtml` 6 鍵)已改 `??`。
 - **盤點指令**:見頂部表 R33 兩列。
 - **測試**:`test/unit-optCheck.test.mjs`(48 案;嚴格鍵 9 × 無效值 12 於子行程之沙箱實跑,斷言預設資料夾內之檔逐一不變;`rollupVueToHtml` 之位置以替身記錄,不動磁碟根)。
+
+### R38 產製 API 於進入時即取定工作目錄與輸入
+
+(2026-12-28 排程第 1743 項新增,晚於 1.1.45;外審 A7、A8.)
+
+- **規則**:
+  1. 非同步之產製 API 於第一個 `await` 之前取 `process.cwd()`,其後之相對路徑(來源、輸出、暫存檔、`package.json`)一律以它起算;呼叫內部之另一產製 API 時,以內部參數 `internal.cwd` 傳入(`rollupFileAt`、`rollupCodeAt`、`rollupWorkerCoreAt`),不經公開之 `opt`.
+  2. 值為陣列或一般物件而於途中逐次取用之鍵(`wptCommon.KEYS_COPY`:`fns`、`funNames`、`evNames`、`globals`、`external`、`mangleReserved`、`mainFields`)由 `snapOpt` 複製一層;`replace` 由 `readOptReplace` 自建快照.位置參數 `parfor` 之 `jobs` 亦複製一層(各 job 之內容於派工時才複製).
+  3. 新增此類鍵者須加入 `KEYS_COPY` 並於測試之表加一列.
+- **理由**:建置期間宿主改變工作目錄時,原會把暫存檔留在原處、把產物寫到別處;改寫所給之陣列時,尚未轉譯之檔會被跳過或換掉.
+- **站點全集與判準**:`rollupFile`、`rollupFiles`、`rollupCode`、`rollupWorker`、`rollupWorkerCore`、`rollupParfor`、`rollupVueToHtml`、`parfor`(`jobs`)已套.其餘匯出函數(`extractHtml`、`genDocsDist`、`genDocsExams`、`modifyReadme`、`addVersion`、`cleanFolder`、`getFiles`、`getPks`、`setPks`、`getReadme`、`parseVueCode`、`genInlineScript`、`splitInlineScripts`、`kebabPropsVueTemp`、`pathResolve`)為同步,或於第一個 `await` 之前已完成讀寫,不適用.
+- **刻意之界限**:第三方外掛自行讀取 `process.cwd()` 而只影響訊息或本套件未啟用之功能者不改(`@rollup/plugin-node-resolve` 之 `rootDir` 只用於無匯入者之裸名,入口一律給絕對路徑;`@rollup/plugin-commonjs` 之 `dynamicRequireRoot` 只用於 `dynamicRequireTargets`;`rollup-plugin-postcss` 之 `humanlizePath` 只用於警告與 map).`rollup-plugin-postcss` 於 js 直接匯入 `.scss`、`.less`、`.styl` 時,先自該外掛所在處、再自當下之工作目錄尋找 `sass`、`less`、`stylus`,途中改變工作目錄且兩處皆無該套件者建置失敗(不會產出不同之結果),不改.會改變產物者由本套件之包裝收 `cwd` 自行判定:`rollupNodePolyfills` 之注入範圍與 `__dirname` 值(該外掛之預設 `include` 為相對樣式,於建立當下解析;以其 `include: null` 關閉後由包裝之 `transform` 過濾);`buildCheck` 之 `relId` 只供訊息.`parfor` 之 `initData`、函數與類別實例(如 `RegExp`)不複製.
+- **測試**:`test/unit-entryFixed.test.mjs`(各 API × 改變工作目錄、改寫輸入,與未改變者逐位元組相同,且兩個工作目錄皆不多出檔案).

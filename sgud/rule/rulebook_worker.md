@@ -132,13 +132,15 @@
 
 ### R8 src/parfor.mjs:任何 worker 異常一律整批 fail-fast,不懸置、不遺留
 
-- **規則**:整批完成(finish)前之任何異常——worker error、任何 exit(**含 code 0**)、worker 建立失敗、messageerror、job 無法結構化複製(postMessage 同步拋錯)、cb 拋錯——一律經 `finish(err)` reject 並 terminate 全部已建 worker;建立迴圈每輪先查 settled;settle 後陸續到達之結果略過(不再呼叫 cb)。單 job 失敗(worker 回 `{k, err}`)不在此列,維持記錄後續跑。
-- **單一擁有者**:`finish`(`src/parfor.mjs:55`)為唯一之結束與 terminate 點。
-- **站點全集與判準**:派工 try(已套)、建立迴圈 try(已套)、message 監聽之 settled 檢查與 cb try(已套)、messageerror `:122`(已套)、exit(已套);宿主送去之 job 於 worker 端反序列化失敗 → **worker 協定第 6 條**(`src/parfor.mjs:20`):entry 綁 `parentPort.on('messageerror', (err) => { throw err })`,拋出成 worker 未捕捉例外,經既有 error 路徑整批 fail-fast(帶原始錯誤),parfor.mjs 不需改碼(2026-10-13,已套於 JSDoc 與測試 fixture)。
+- **規則**:整批完成前之任何異常——worker error、任何 exit(**含 code 0**)、worker 建立失敗、messageerror、job 無法結構化複製(postMessage 同步拋錯)、`cb` 拋錯或回傳被拒之 Promise、worker 送來非協定之訊息(非物件,或 `k` 不是 job 索引;`WPT_PARFOR_MESSAGE`)——一律經 `fail(err)` 以該錯誤 reject,並 terminate 全部已建 worker;建立迴圈每輪先查 settled;settle 後陸續到達之結果略過(不再呼叫 `cb`),尚在進行之 `cb` 其後被拒亦已有處理者,不成為未處理之拒絕。單 job 失敗(worker 回 `{k, err}`)不在此列,維持記錄後續跑,`results` 該項為 `undefined`(不是缺項)。
+- **`cb` 一律 await**(晚於 1.1.45;同 R4、wsemi 之 parfor 類函數):`cb` 完成才計該 job 完成並派下一個工作給該 worker,故同時進行之 `cb` 數不超過 `takeLimit`。
+- **落定時全部 worker 已結束**(晚於 1.1.45):resolve 與 reject 皆先等全部 `terminate()` 完成。
+- **單一擁有者**:`src/parfor.mjs` 之 `succeed`、`fail` 只決定結果,其後之 `finally` 為唯一之 terminate 點。
+- **站點全集與判準**:派工 try(已套)、建立迴圈 try(已套)、message 監聽之 settled 檢查與 cb try(已套)、messageerror(已套)、exit(已套);宿主送去之 job 於 worker 端反序列化失敗 → **worker 協定第 6 條**(JSDoc 之 worker 協定):entry 綁 `parentPort.on('messageerror', (err) => { throw err })`,拋出成 worker 未捕捉例外,經既有 error 路徑整批 fail-fast(帶原始錯誤),parfor.mjs 不需改碼(2026-10-13,已套於 JSDoc 與測試 fixture)。
 - **未實作協定第 6 條之 entry**:遇此情形整批懸置(設計限制,見四之二)。不採「函式庫自帶 bootstrap 代綁」:會改變 worker 之載入方式(argv、錯誤堆疊),且下游零引用 src/parfor.mjs。
-- **單 job 失敗之記錄**:以 `console.error` 輸出(`src/parfor.mjs:97`,診斷走 stderr,同 R2)。
+- **單 job 失敗之記錄**:以 `console.error` 輸出(診斷走 stderr,同 R2)。
 - **對稱**:與 rollupWorkerCore 之 R3 ①(非主動 exit 含 0 皆為異常)、rollupParfor 之 R4(cb 錯誤傳染至 parfor)一致;job 之傳輸失敗不論於哪一端偵測(宿主端 postMessage 同步拋錯、宿主端 messageerror、worker 端 messageerror)皆整批 fail-fast,與協定第 5 條一致。
-- **測試**:`test/parfor.test.mjs` 之「worker 載入失敗」與 2026-10-13 新增 5 條(中途 exit(0)、cb 拋錯、job 不可複製、第 2 個 worker 建立失敗時已建者被 terminate 且失敗後不再呼叫 cb、job 於 worker 端反序列化失敗依協定第 6 條 fail-fast);fixture `test/fixtures/parfor_worker.mjs` 實作協定第 6 條(`msgerr` job 以計時器發出 messageerror 模擬)。
+- **測試**:`test/parfor.test.mjs` 之「worker 載入失敗」與 2026-10-13 新增 5 條(中途 exit(0)、cb 拋錯、job 不可複製、第 2 個 worker 建立失敗時已建者被 terminate 且失敗後不再呼叫 cb、job 於 worker 端反序列化失敗依協定第 6 條 fail-fast);fixture `test/fixtures/parfor_worker.mjs` 實作協定第 6 條(`msgerr` job 以計時器發出 messageerror 模擬)。 整批落定(等 worker 結束、async 之 `cb`、非協定訊息、`jobs` 取定、`results` 無缺項)見 `test/unit-parforSettle.test.mjs`(10 案)。
 
 ### R10 瀏覽器端 worker 資源於任何終止路徑皆釋放(blob URL 與執行緒)
 

@@ -1,5 +1,6 @@
 import fs from 'fs'
 import path from 'path'
+import w from './wsemip.umd.js'
 import getPks from './getPks.mjs'
 import { wptError } from './wptCommon.mjs'
 import { newCdnUrlRegex, getRepoOwner, ghPagesUrl } from './ownPkg.mjs'
@@ -45,6 +46,16 @@ function decodePath(s) {
 }
 
 
+//hasLink, fd內之相對路徑rel其任一段(不含fd本身)是否為連結(符號連結、junction, 含掛載點型); 不存在之段不是連結
+function hasLink(fd, rel) {
+    let fp = fd
+    return rel.split('/').some((s) => {
+        fp = path.join(fp, s)
+        return w.fsGetEntryKind(fp).success === 'link'
+    })
+}
+
+
 /**
  * 產製範例頁至docs，給各專案之建置腳本使用（取代各專案自寫之toolg/gDocsExams.mjs與gDocExams.mjs）
  *
@@ -63,13 +74,14 @@ function decodePath(s) {
  *    因此本函數應在產製這些頁面之步驟之後執行。fdTarDist位於fdTar內時不改寫其內之檔。
  *
  * 套件名取自package.json之name。複製只增不刪，不清空任何目標資料夾（docs由各專案之建置腳本先清空）；相同路徑之檔會被覆蓋。
- * 不跟進連結（符號連結、junction），遇到則略過並列入warnings。結果同時以console.log印出。
+ * 不跟進連結（符號連結、junction），遇到則略過並列入warnings（含files內路徑任一段為連結者；fdSrc、fdTar本身可為連結）。結果同時以console.log印出。
  *
  * opt本身為undefined或null視為未給；其他非一般物件（字串、數字、布林、陣列、函數、類別實例、Map）拋錯。只讀opt之自有屬性，各鍵為undefined或null取預設；fdTar、fdTarDist給了而無效（空字串、非字串、含NUL字元、讀取拋錯）拋錯，其餘之鍵給了而型別不符者視為未給、改用預設（不拋錯），
  * opt.debug為true時另於warnings說明（'invalid opt.鍵: must be 種類, using default'，不含傳入之值）。
  *
  * 失敗即拋錯（Error物件，帶code），且先於任何寫入：opt為非一般物件、opt.fdTar或opt.fdTarDist無效為'WPT_DOCS_INVALID_OPT'；package.json讀不到或無name為'WPT_DOCS_INVALID_PKG'；
- * fdSrc（非空字串時）或files內之檔不存在為'WPT_DOCS_SRC_NOT_FOUND'；目標資料夾位於來源資料夾之內為'WPT_DOCS_PATH_OVERLAP'。
+ * fdSrc（非空字串時）或files內之檔不存在為'WPT_DOCS_SRC_NOT_FOUND'；目標與來源重疊為'WPT_DOCS_PATH_OVERLAP'：
+ * fdTar位於fdDist或fdSrc之內（給files者不限制位於fdSrc之內）、fdDist或fdSrc或files內之檔位於fdTar之內、fdTar內之子資料夾經連結指到fdTar之外、實際位置取不到（如無權限）；皆以路徑與連結解開後之實際位置各判定一次。
  * 無法改寫之網址（網址含樣板變數、無檔案路徑、無法解碼、路徑非單純之/dist/檔案、擁有者不明）不拋錯，保留原網址並列入warnings。
  *
  * @param {Object} [opt={}] 輸入設定物件，預設{}
@@ -136,15 +148,28 @@ function genDocsExams(opt = {}) {
     let name = pks.name
     let owner = getRepoOwner(pks).toLowerCase() //GitHub擁有者(gh-pages主機名為小寫); 取不到則不辨識gh-pages形態之網址
 
-    //目標不得位於來源之內(會自我複製或無窮遞迴, 或把產物寫進專案之dist); 範例若以files指定檔案則不遞迴fdSrc, 不檢查; fdTarDist不被寫入(由genDocsDist複製dist), 不檢查
-    let srcs = [fdDist]
-    if (bExam && files === null) {
-        srcs.push(fdSrc)
-    }
-    for (let fs0 of srcs) {
-        if (isInside(fdTar, fs0)) {
-            throw wptError('WPT_DOCS_PATH_OVERLAP', `opt.fdTar[${fdTar}] must not be inside source folder[${fs0}]`)
+    //目標與來源不得互相包含(含相同), 皆以路徑字串與連結解開後之實際位置各判定一次(同genDocsDist): 目標在來源內會自我複製或把產物寫進專案之dist, 來源在目標內則來源檔會被原地改寫(bInplace)或覆寫
+    //  範例以files指定檔案者不遞迴fdSrc, 目標可位於fdSrc內(如範例頁在專案根而fdSrc為'./'), 改於下方逐檔檢查; fdTarDist不被寫入(由genDocsDist複製dist), 不檢查
+    //  fsRealPath, 取最深之既存上層之實際位置再接回其餘段; 取不到(如無權限)回null, 無從證明不重疊即拒絕; 所在磁碟不存在者其上無任何檔可被覆寫, 以路徑字串判定
+    let realOf = (fp) => {
+        let r = w.fsRealPath(fp) ?? (fs.existsSync(path.parse(fp).root) ? null : fp)
+        if (r === null) {
+            throw wptError('WPT_DOCS_PATH_OVERLAP', `can not check overlap of opt.fdTar[${fdTar}] and its sources: the real location of [${fp}] can not be resolved`)
         }
+        return r
+    }
+    let realTar = realOf(fdTar)
+    let checkSrcOutTar = (fp, desc) => {
+        if (isInside(fp, fdTar) || isInside(realOf(fp), realTar)) {
+            throw wptError('WPT_DOCS_PATH_OVERLAP', `${desc}[${fp}] must not be inside opt.fdTar[${fdTar}]`)
+        }
+    }
+    for (let fd of bExam ? [fdDist, fdSrc] : [fdDist]) {
+        let bRecur = fd === fdDist || files === null
+        if (bRecur && (isInside(fdTar, fd) || isInside(realTar, realOf(fd)))) {
+            throw wptError('WPT_DOCS_PATH_OVERLAP', `opt.fdTar[${fdTar}] must not be inside source folder[${fd}]`)
+        }
+        checkSrcOutTar(fd, 'source folder')
     }
 
     //result
@@ -175,12 +200,24 @@ function genDocsExams(opt = {}) {
             skipLinks(skipped)
         }
         else {
-            ltEx = files.map((s) => toPosix(path.normalize(s)))
-            for (let rel of ltEx) {
+            for (let rel of files.map((s) => toPosix(path.normalize(s)))) {
                 let fp = path.resolve(fdSrc, rel)
-                if (!isInside(fp, fdSrc) || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) {
+                let bIn = isInside(fp, fdSrc)
+                if (bIn && hasLink(fdSrc, rel)) {
+                    skipLinks([fp])
+                    continue
+                }
+                if (!bIn || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) {
                     throw wptError('WPT_DOCS_SRC_NOT_FOUND', `file[${fp}] in opt.files not found in source folder[${fdSrc}]`)
                 }
+                checkSrcOutTar(fp, 'source file')
+                ltEx.push(rel)
+            }
+        }
+        for (let rel of ltEx) {
+            let fp = path.join(fdTar, rel)
+            if (!isInside(realOf(fp), realTar)) {
+                throw wptError('WPT_DOCS_PATH_OVERLAP', `output file[${fp}] is redirected by a link to outside opt.fdTar[${fdTar}]`)
             }
         }
     }

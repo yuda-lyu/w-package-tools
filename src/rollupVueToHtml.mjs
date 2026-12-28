@@ -1,17 +1,38 @@
 import path from 'path'
 import fs from 'fs'
-import _ from 'lodash-es'
+import vm from 'vm'
 import w from './wsemip.umd.js'
 import rollupFiles from './rollupFiles.mjs'
 import genInlineScript from './genInlineScript.mjs'
 import { rejectWpt, isPathStr, snapOpt } from './wptCommon.mjs'
 
 
+//globalRef, 於頁面取得umd產物所掛全域變數之運算式: rollup以點分段掛載(a.b掛於window.a.b); 名稱為合法識別字且非保留字者直接寫名稱, 其餘以字串取鍵
+function globalRef(name) {
+    if (/^[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*$/u.test(name)) {
+        try {
+            new vm.Script(`var ${name}`) // eslint-disable-line no-new
+            return name
+        }
+        catch (err) {
+            //保留字, 不能直接寫名稱
+        }
+    }
+    return `window${name.split('.').map((s) => `[${JSON.stringify(s)}]`).join('')}`
+}
+
+
+//encodeName, 檔名作為網址片段時, 只編碼會改變網址或屬性值意義之字元, 其餘(含中文)原樣
+function encodeName(name) {
+    return name.replace(/[%#?&"<>\\\s]/g, encodeURIComponent)
+}
+
+
 /**
  * 使用rollup轉譯Vue檔案並產生瀏覽用的html檔
  *
  * @param {String} [src='./src/App.vue'] 輸入欲打包Vue檔案(*.vue)的位置字串，預設'./src/App.vue'
- * @param {String} [tar='./docs/examples/app.html'] 輸入輸出html的位置字串，並於該目錄下會出現打包後的js檔與map檔；該目錄會先被清空(opt.bInline為true者不清空)，故不得為工作目錄或其上層(如只給'app.html')，否則reject(WPT_CLEAN_FOLDER)且不刪除任何檔；給了而無效(空字串、非字串、含NUL字元、以分隔字元結尾、無檔名)即reject(WPT_INVALID_FPTAR)，預設'./docs/examples/app.html'
+ * @param {String} [tar='./docs/examples/app.html'] 輸入輸出html的位置字串，並於該目錄下會出現打包後的js檔與map檔，檔名皆取其主檔名(只去除最後一個副檔名，可含點、連字號等)，html之副檔名固定為.html；該目錄會先被清空(opt.bInline為true者不清空)，故不得為工作目錄或其上層(如只給'app.html')，src亦不得位於該目錄之內，否則reject(WPT_CLEAN_FOLDER)且不刪除任何檔；給了而無效(空字串、非字串、含NUL字元、以分隔字元結尾、檔名以點起首)即reject(WPT_INVALID_FPTAR)，預設'./docs/examples/app.html'
  * @param {Object} [opt={}] 輸入其他設定物件，給了而非一般物件(陣列、函數、字串等)或不可讀者視為未給，預設{}
  * @param {String} [opt.htmlLang='zh-tw'] 輸入所產生html的lang字串，預設'zh-tw'
  * @param {String} [opt.title=''] 輸入標題字串，預設''
@@ -36,8 +57,8 @@ async function rollupVueToHtml(src = './src/App.vue', tar = './docs/examples/app
     if (!isPathStr(tar)) {
         return rejectWpt('WPT_INVALID_FPTAR', 'invalid tar: must be a non-empty string')
     }
-    let tarName = _.head(_.split(path.basename(tar), '.')) //'app'
-    if (/[/\\]$/.test(tar) || tarName === '') {
+    let tarName = path.parse(tar).name //'app', 只去除最後一個副檔名
+    if (/[/\\]$/.test(tar) || tarName === '' || tarName.startsWith('.')) {
         return rejectWpt('WPT_INVALID_FPTAR', 'invalid tar: must be a path of an html file')
     }
 
@@ -46,9 +67,9 @@ async function rollupVueToHtml(src = './src/App.vue', tar = './docs/examples/app
         return rejectWpt('WPT_INVALID_FPSRC', 'invalid src: must be an existing file', { fpSrc: path.resolve(src) })
     }
 
-    //param, 不含資料夾者之所在夾為工作目錄('.'), Windows下兩種分隔字元皆可
-    let fdSrc = path.dirname(src)
-    let fdTar = path.dirname(tar)
+    //param, 於進入時即取絕對路徑(帳本R38); 不含資料夾者之所在夾為工作目錄, Windows下兩種分隔字元皆可
+    let fdSrc = path.dirname(path.resolve(src))
+    let fdTar = path.dirname(path.resolve(tar))
     let srcName = path.basename(src) //'App.vue'
 
     //opt, 各鍵為undefined或null皆取預設(以??判定; lodash之get對null回null, 會內插成字串null)
@@ -65,8 +86,9 @@ async function rollupVueToHtml(src = './src/App.vue', tar = './docs/examples/app
     if (bInline && !isPathStr(fpVue)) {
         return rejectWpt('WPT_INVALID_FPVUE', 'invalid opt.fpVue: must be a non-empty string')
     }
+    fpVue = bInline ? path.resolve(fpVue) : fpVue
     if (bInline && !w.fsIsFile(fpVue)) {
-        return rejectWpt('WPT_INVALID_FPVUE', 'invalid opt.fpVue: must be an existing file', { fpVue: path.resolve(fpVue) })
+        return rejectWpt('WPT_INVALID_FPVUE', 'invalid opt.fpVue: must be an existing file', { fpVue })
     }
 
     //optRollup
@@ -87,7 +109,7 @@ async function rollupVueToHtml(src = './src/App.vue', tar = './docs/examples/app
     
     <!-- vue -->
     <script src="https://cdn.jsdelivr.net/npm/vue@2.x/dist/vue.min.js"></script>`
-    let hApp = `<script src="${tarName}.umd.js?${Date.now()}"></script>`
+    let hApp = `<script src="${encodeName(tarName)}.umd.js?${Date.now()}"></script>`
     if (bInline) {
         let codes = await rollupFiles(optRollup) //未給fdTar為回傳程式碼, 不清空亦不寫檔
         hVue = `    <!-- vue -->
@@ -122,7 +144,7 @@ ${hVue}
     <script>
 
         //install app
-        Vue.component('w-app',${tarName})
+        Vue.component('w-app',${globalRef(tarName)})
 
         //initialize
         new Vue({

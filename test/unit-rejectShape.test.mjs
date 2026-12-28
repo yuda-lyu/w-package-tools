@@ -13,6 +13,7 @@ import rollupWorker from '../src/rollupWorker.mjs'
 import rollupWorkerCore from '../src/rollupWorkerCore.mjs'
 import rollupParfor from '../src/rollupParfor.mjs'
 import rollupFiles from '../src/rollupFiles.mjs'
+import parfor from '../src/parfor.mjs'
 import { cleanFolderStrict } from '../src/buildCheck.mjs'
 import wsemip from '../src/wsemip.umd.js'
 
@@ -30,6 +31,8 @@ let fpFile = path.resolve(fdFx, 'aFile.txt')
 let fpNoSrc = path.resolve(fdFx, 'noSuchFile.mjs')
 let fpOut = path.resolve(fdTmp, 'out.js')
 let fdKeep = path.resolve(fdTmp, 'keep')
+let fdHold = path.resolve(fdTmp, 'hold') //來源位於其內之輸出夾(站點52)
+let fdHoldSrc = path.resolve(fdHold, 'src')
 
 //回傳物件(EventEmitter實體)之對外介面名稱(帳本R11: 由eventemitter3之原型與實例推導, 加terminate與__proto__), 為站點21訊息之完整後綴
 let reservedList = _.join(_.uniq([...Object.getOwnPropertyNames(EventEmitter.prototype), ...Object.keys(new EventEmitter()), 'terminate', '__proto__']), ', ')
@@ -87,6 +90,8 @@ describe('產製API之錯誤一律為帶碼Error物件(規則帳本R19)', functi
         fs.writeFileSync(fpFile, 'x', 'utf8')
         fs.mkdirSync(fdKeep, { recursive: true })
         fs.writeFileSync(path.resolve(fdKeep, 'stale.js'), 'stale', 'utf8')
+        fs.mkdirSync(fdHoldSrc, { recursive: true })
+        fs.writeFileSync(path.resolve(fdHoldSrc, 'fxFun.mjs'), `export default function fxFun() { return 1 }\n`, 'utf8')
         for (let s of sites) {
             res[s.id] = await rejOf(s.run)
         }
@@ -178,11 +183,19 @@ let rollup = async (o) => {
         { id: 27, code: 'WPT_PARFOR_NO_CB', msg: () => 'cb is not a function, need to set opt.returnResult to true', run: runParforProduct },
         { id: 29, code: 'WPT_INVALID_FNS', msg: () => 'invalid opt.fns: need a file name string or an array of file name strings', run: () => rollupFiles({ fdSrc: fdFx, fdTar: fdKeep, bLog: false }) },
         { id: 30, code: 'WPT_INVALID_OPT', msg: () => 'invalid opt: must be a readable object', run: () => rollupFile([]) }, //其餘入口與無效值見unit-optCheck
+        { id: 50, code: 'WPT_PARFOR_MESSAGE', msg: () => 'invalid message from worker: must be an object with k, the index of a job', run: () => parfor(new URL('./fixtures/parfor_worker.mjs', import.meta.url), [{ v: 1, raw: [null] }], { takeLimit: 1 }) },
+        { id: 51, code: 'WPT_INVALID_FPSRC', msg: () => 'invalid opt.fn: must be an existing file in opt.fdSrc', run: () => rollupFiles({ fns: ['fxFun.mjs', 'noSuchFile.mjs'], fdSrc: fdFx, fdTar: fdKeep, bLog: false }) },
+        { id: 52, code: 'WPT_CLEAN_FOLDER', msg: () => `can not clean folder[${fdHold}]: source file[${path.resolve(fdHoldSrc, 'fxFun.mjs')}] is inside it`, run: () => rollupFiles({ fns: 'fxFun.mjs', fdSrc: fdHoldSrc, fdTar: fdHold, bLog: false }) },
     ]
 
     //站點29(審計發現之間接站點: 原由wsemip之pmSeries以字串'rs is not an array or object'拒絕, 且已先清空fdTar): 須於清空前拒絕, fdTar內既有檔不得被動
-    it('站點29: fns無效時於清空前即拒絕, fdTar內既有檔不被清掉', function() {
+    it('站點29、51: fns無效或含不存在之檔時於清空前即拒絕, fdTar內既有檔不被清掉', function() {
         assert.strict.deepStrictEqual(fs.readFileSync(path.resolve(fdKeep, 'stale.js'), 'utf8'), 'stale')
+        assert.strict.deepStrictEqual(fs.readdirSync(fdKeep), ['stale.js'])
+    })
+
+    it('站點52: 來源位於輸出夾之內時於清空前即拒絕, 來源檔不被清掉', function() {
+        assert.strict.deepStrictEqual(fs.readdirSync(fdHoldSrc), ['fxFun.mjs'])
     })
 
     //訊息文字鎖定(行為鎖定, 修前即綠): 站點仍須reject, 且訊息文字為固定字串(2026-12-23起依輸入參數之檢測機制V19、V20改寫: 寫明應為何種, 不含傳入之值); 值為字串或Error皆取其文字

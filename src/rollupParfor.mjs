@@ -1,10 +1,10 @@
-// import path from 'path'
+import path from 'path'
 import fs from 'fs'
 import _ from 'lodash-es'
 import w from './wsemip.umd.js'
 import pathResolve from './pathResolve.mjs'
 import rollupWorker from './rollupWorker.mjs'
-import rollupFile from './rollupFile.mjs'
+import { rollupFileAt } from './rollupFile.mjs'
 import { rejectWpt, rmTempFile, isPathStr, msgOptPath, snapOpt } from './wptCommon.mjs'
 
 
@@ -181,23 +181,20 @@ function genParforCode(fpWpf, fpParforCore) {
 /**
  * 使用rollup轉譯外部指定的核心分析程式碼檔案，並封裝至前端web worker與後端worker內
  *
+ * 原始碼之預設匯出須為計算函數，產物為parfor(pgs, opt)函數：pgs內各項分別交由worker執行該計算函數，結果經opt.cb逐項回呼，或於opt.returnResult為true時一併回傳。
+ *
  * 建置期檢查同rollupWorker(原始碼不可使用import.meta.url；runin為browser時inner不得引用外部模組)。
  *
  * @param {Object} opt 輸入設定物件
  * @param {String} opt.name 輸入模組名稱字串，將來會掛於winodw下或於node引入使用
- * @param {String} [opt.type='object'] 輸入模組類型字串，可選'function'、'object'。若使用'function'，於初始化後可呼叫terminate銷毀；若使用'object'，預設execObjectFunsByInstance為true，執行完指定函數後亦自動銷毀，若改execObjectFunsByInstance為false，就一樣得於初始化後呼叫terminate銷毀。回傳函數或物件。轉譯後會掛載模組名稱至window下，若type使用'function'時則window['模組名稱']為函數，得自己初始化才能呼叫其內函數或監聽事件；若type使用'object'時則window['模組名稱']為物件，可直接呼叫其內函數預設'object'
- * @param {Array} opt.funNames 輸入模組可被呼叫的函數名稱陣列
+ * @param {String} [opt.type='function'] 輸入模組類型字串，只支援'function'，給予其他非空字串即reject(WPT_INVALID_TYPE)，預設'function'
  * @param {Array} [opt.evNames=[]] 輸入模組可監聽的事件名稱陣列，parfor不支援事件轉送(內部為function每次呼叫新建)，給予即建置時reject，預設[]
  * @param {String} opt.fpSrc 輸入原始碼檔案位置字串
  * @param {String} opt.fpTar 輸入轉譯完程式碼檔案儲存位置字串
- * @param {String} [opt.nameDistType=''] 輸入轉譯檔案名稱格式字串，可選'kebabCase'，預設''
- * @param {Function} [opt.hookNameDist=null]  輸入強制指定轉譯檔案名稱函數，預設null，會複寫nameDistType之處理結果
  * @param {String} [opt.formatOut='es'] 輸入欲轉譯成js格式字串，可選'umd'、'iife'、'es'，其中'iife'僅支援runin為'browser'，預設'es'
  * @param {String} [opt.targets=null] 輸入轉譯等級字串，可選'new'、'old'，給予時各層皆依此值轉譯；未給時worker內之使用者程式碼以'new'、其餘各層以'old'轉譯，預設null
  * @param {String} [opt.runin='both'] 輸入執行環境字串，可選'both'、'nodejs'、'browser'，預設'both'
  * @param {Boolean} [opt.bNodePolyfill=false] 輸入轉譯是否自動加入Nodejs polyfill布林值，主要把Nodejs語法(例如fs)轉為瀏覽器端語法，預設false
- * @param {Boolean} [opt.execFunctionByInstance=true] 輸入若模組類型為物件type='function'時，是否將function視為使用獨立實體執行並自動銷毀實體布林值，例如原模組就是一個運算函數，不需要回傳eventemmitter監聽事件，預設true
- * @param {Boolean} [opt.execObjectFunsByInstance=true] 輸入若模組類型為物件type='object'時，各函式是否使用獨立實體執行布林值，例如使用到stream的各函式會因共用同一個實體導致降速，故各函數需自動有各自實體，預設true
  * @param {Boolean} [opt.bMinify=true] 輸入轉譯檔案是否進行壓縮布林值，預設true
  * @param {Boolean} [opt.keepFnames=false] 輸入當轉譯檔案需壓縮時，是否保留函數名稱布林值，預設false
  * @param {Array} [opt.mangleReserved=[]] 輸入當轉譯檔案需壓縮時，需保留函數名稱或變數名稱陣列，預設[]
@@ -208,6 +205,9 @@ function genParforCode(fpWpf, fpParforCore) {
  */
 async function rollupParfor(opt = {}) {
     //欲轉譯檔案需使用es6模組語法, 輸出格式為export default, 輸出需為物件, 該物件給予任意可執行之async函數, 打包後會於web worker內執行, 並再把全部async函數映射出來至指定物件當中, 故可採一樣(未封裝前)方式執行
+
+    //cwd, 進入時即取定(帳本R38): 各階段皆以此為準, 建置途中宿主改變工作目錄不影響
+    let cwd = process.cwd()
 
     //snapOpt, opt之檢測與快照(帳本R33), 其後只用快照
     let so = snapOpt(opt)
@@ -233,6 +233,7 @@ async function rollupParfor(opt = {}) {
     if (!isPathStr(fpTar)) {
         return rejectWpt('WPT_INVALID_FPTAR', msgOptPath('fpTar'))
     }
+    fpTar = path.resolve(cwd, fpTar)
 
     //type
     let type = _.get(opt, 'type', null)
@@ -274,14 +275,17 @@ async function rollupParfor(opt = {}) {
 
     //id
     let id = w.genID()
-    let fpTempParforCoreSrc = `./temp-${id}-parforCore-src.mjs`
-    let fpTempParforCoreTar = `./temp-${id}-parforCore-tar.wk.umd.js`
-    let fpTempParforSrc = `./temp-${id}-parfor-src.mjs`
+    let fpTempParforCoreSrc = path.resolve(cwd, `./temp-${id}-parforCore-src.mjs`)
+    let fpTempParforCoreTar = path.resolve(cwd, `./temp-${id}-parforCore-tar.wk.umd.js`)
+    let fpTempParforSrc = path.resolve(cwd, `./temp-${id}-parfor-src.mjs`)
+
+    //codeParforCore、codeParfor, 兩段程式碼皆於進入時產生: 輔助函數與檔案位置之解析依當下之工作目錄, 不得於await之後才進行
+    let codeParforCore = genParforCoreCode(fpWpfPmSeries, fpSrc)
+    let codeParfor = genParforCode(fpWpf, fpTempParforCoreTar)
 
     async function core() {
 
-        //codeParforCore, 產生並儲存parforCore程式碼
-        let codeParforCore = genParforCoreCode(fpWpfPmSeries, fpSrc)
+        //儲存parforCore程式碼
         fs.writeFileSync(fpTempParforCoreSrc, codeParforCore, 'utf8')
 
         //轉譯parforCore
@@ -297,16 +301,14 @@ async function rollupParfor(opt = {}) {
             bLog: false,
         })
 
-        //codeParfor, 產生並儲存parfor程式碼
-        let codeParfor = genParforCode(fpWpf, fpTempParforCoreTar)
+        //儲存parfor程式碼
         fs.writeFileSync(fpTempParforSrc, codeParfor, 'utf8')
 
         ///轉譯parfor
-        let codeRes = await rollupFile({
+        let codeRes = await rollupFileAt({
             ...opt, //沿用設定
             replace: null, //不支援opt.replace(rollupWorker不沿用此鍵, 僅此處替換會使worker內之碼不被替換而產物前後不一致), 不轉傳給rollupFile(帳本R27)
             fpSrc: fpTempParforSrc,
-            fdSrc: './',
             fdTar: null, //須明給null(未給)為回傳程式碼模式: 上方展開之opt若帶fdTar, rollupFile會改為寫檔並回傳'finish', 產物即成字串finish
             hookNameDist: () => {
                 return name //指定轉譯名稱
@@ -324,7 +326,7 @@ async function rollupParfor(opt = {}) {
             format: formatOut, //rollupFile須使用format
             runin: runin === 'nodejs' ? 'nodejs' : 'browser', //parfor執行環境若為單獨指定沒問題, 若指定為both, 則強制視為運行於browser
             bLog: false,
-        })
+        }, { cwd })
 
         //writeFileSync
         fs.writeFileSync(fpTar, codeRes, 'utf8')

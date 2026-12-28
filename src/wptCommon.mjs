@@ -81,10 +81,24 @@ function msgFsState(error) {
 }
 
 
+//KEYS_COPY, 值為陣列或一般物件、於建置途中逐次取用之鍵: 快照時複製一層(帳本R38), 呼叫端於呼叫後增刪、改寫所給之陣列或物件不影響本次結果; 不含parfor之initData(原值交worker, 結構化複製)與replace(readOptReplace自建快照)
+const KEYS_COPY = ['fns', 'funNames', 'evNames', 'globals', 'external', 'mangleReserved', 'mainFields']
+
+
+//copyValue, 複製一層: 陣列與一般物件回傳新建者, 其餘(字串、函數、類別實例等)原樣
+function copyValue(v) {
+    if (Array.isArray(v)) {
+        return [...v]
+    }
+    return w.isPlainObj(v) ? { ...v } : v
+}
+
+
 //snapOpt, 公開入口讀取opt(帳本R33; 輸入參數之檢測機制V4、V11), 回傳{ ok, opt, msg }, 入口其後只用回傳之opt:
 //  opt為undefined或null視為未給, 為{ ok: true, opt: {} }; 給了而非一般物件(陣列、函數、類別實例、Map、字串、數字、布林)或不可讀(已撤銷之Proxy、列舉鍵拋錯)為{ ok: false, opt: {}, msg }: 有嚴格鍵之入口由站點拒絕, 沒有者(parfor、rollupVueToHtml)取其空物件而視為未給(V4)
 //  一般物件(原型為Object.prototype或null, 含他realm之原生Object)取其全部自有字串鍵之快照(無原型之物件, 其後以任何寫法取鍵皆不及於Object.prototype): 經wsemi之getOptReader, 每鍵只取一次; 其後呼叫端改寫opt不影響
-//  讀取拋錯之鍵視為未給(K3); replace例外, 以false代之(非物件, 於readOptReplace判為無效): 該鍵給了而無效須拒絕, 不得視為未給(帳本R27)
+//  KEYS_COPY之鍵另複製一層(帳本R38)
+//  讀取拋錯之鍵(含複製途中拋錯, 如已撤銷之Proxy)視為未給(K3); replace例外, 以false代之(非物件, 於readOptReplace判為無效): 該鍵給了而無效須拒絕, 不得視為未給(帳本R27)
 //  paths為決定寫入、清空位置之鍵(K3例外, 規格§11): undefined、null為未給; 給了而非路徑字串(isPathStr)或讀取拋錯即為{ ok: false }, 不得視為未給而改寫、清空預設之位置
 //  同步函數, 不拋錯
 function snapOpt(opt, paths = []) {
@@ -110,7 +124,12 @@ function snapOpt(opt, paths = []) {
         }
         for (let k of ks) {
             if (rd.status(k) !== 'unreadable') {
-                r[k] = rd.read(k)
+                try {
+                    r[k] = KEYS_COPY.includes(k) ? copyValue(rd.read(k)) : rd.read(k)
+                }
+                catch (err) {
+                    //複製途中拋錯, 視為未給
+                }
             }
             else if (k === 'replace') {
                 r[k] = false

@@ -557,7 +557,7 @@ out({ calls, code: e && e.code, msg: e && e.message })`)
     it('src不含資料夾、以反斜線分隔之src與tar(Windows)皆寫到正確之資料夾, 產物與正斜線寫法相同; 其他檔不變', function() {
         let dir = mk('vue2')
         let before = snap(dir)
-        let rows = [['./src/App.vue', './out1/app.html'], ['App.vue', 'out2/app.html'], ['src/App.vue', 'out3/app.x.html']]
+        let rows = [['./src/App.vue', './out1/app.html'], ['App.vue', 'out2/app.html'], ['src/App.vue', 'out3/app.htm']]
         if (win) {
             rows.push(['.\\src\\App.vue', 'out4\\app.html'], ['src\\App.vue', `${dir}\\out5\\app.html`])
         }
@@ -575,6 +575,34 @@ out(1)`)
             fs.rmSync(fd, { recursive: true })
         })
         assert.strict.deepStrictEqual(snap(dir), before)
+    })
+
+    it('tar之檔名只去副檔名, 不截斷: 含點、連字號、保留字等者皆寫出同名之html與js, 頁面以可執行之寫法取得元件; 合法識別字者寫法不變', function() {
+        let dir = mk('vue4')
+        let rows = {
+            'app.html': ['app', 'app', 'app'],
+            '$a_1.html': ['$a_1', '$a_1', '$a_1'],
+            '元件.html': ['元件', '元件', '元件'],
+            'my-app.html': ['my-app', 'my-app', 'window["my-app"]'],
+            'my.app.html': ['my.app', 'my.app', 'window["my"]["app"]'],
+            'a-1.b.c-2.html': ['a-1.b.c-2', 'a-1.b.c-2', 'window["a-1"]["b"]["c-2"]'],
+            'class.html': ['class', 'class', 'window["class"]'],
+            '1app.html': ['1app', '1app', 'window["1app"]'],
+            'a,b.html': ['a,b', 'a,b', 'window["a,b"]'],
+            'x #1%20&y.html': ['x #1%20&y', 'x%20%231%2520%26y', 'window["x #1%20&y"]'],
+        }
+        inSandbox(dir, `
+let fn = await imp('rollupVueToHtml.mjs')
+for (let [i, n] of ${JSON.stringify(Object.keys(rows))}.entries()) {
+    await fn('./src/App.vue', './n' + i + '/' + n)
+}
+out(1)`)
+        Object.values(rows).forEach(([name, url, ref], i) => {
+            let fd = path.resolve(dir, `n${i}`)
+            assert.strict.deepStrictEqual(fs.readdirSync(fd).sort(), [`${name}.html`, `${name}.umd.js`, `${name}.umd.js.map`], name)
+            let h = fs.readFileSync(path.resolve(fd, `${name}.html`), 'utf8')
+            assert.strict.deepStrictEqual([/<script src="([^"]+)\.umd\.js\?\d+"/.exec(h)[1], /Vue\.component\('w-app',(.*)\)/.exec(h)[1]], [url, ref], name)
+        })
     })
 
     it('src、tar給了而無效即拒(WPT_INVALID_FPSRC、WPT_INVALID_FPTAR), 訊息固定、不含傳入之值, 先於任何寫入與清空', function() {

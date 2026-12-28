@@ -1652,18 +1652,19 @@ genDocsDist({ fdDist: './dist-web/', fdTar: './docs/dist-web/' })</code></pre>
 因此本函數應在產製這些頁面之步驟之後執行。fdTarDist位於fdTar內時不改寫其內之檔。</li>
 </ol>
 <p>套件名取自package.json之name。複製只增不刪，不清空任何目標資料夾（docs由各專案之建置腳本先清空）；相同路徑之檔會被覆蓋。
-不跟進連結（符號連結、junction），遇到則略過並列入warnings。結果同時以console.log印出。</p>
+不跟進連結（符號連結、junction），遇到則略過並列入warnings（含files內路徑任一段為連結者；fdSrc、fdTar本身可為連結）。結果同時以console.log印出。</p>
 <p>opt本身為undefined或null視為未給；其他非一般物件（字串、數字、布林、陣列、函數、類別實例、Map）拋錯。只讀opt之自有屬性，各鍵為undefined或null取預設；fdTar、fdTarDist給了而無效（空字串、非字串、含NUL字元、讀取拋錯）拋錯，其餘之鍵給了而型別不符者視為未給、改用預設（不拋錯），
 opt.debug為true時另於warnings說明（'invalid opt.鍵: must be 種類, using default'，不含傳入之值）。</p>
 <p>失敗即拋錯（Error物件，帶code），且先於任何寫入：opt為非一般物件、opt.fdTar或opt.fdTarDist無效為'WPT_DOCS_INVALID_OPT'；package.json讀不到或無name為'WPT_DOCS_INVALID_PKG'；
-fdSrc（非空字串時）或files內之檔不存在為'WPT_DOCS_SRC_NOT_FOUND'；目標資料夾位於來源資料夾之內為'WPT_DOCS_PATH_OVERLAP'。
+fdSrc（非空字串時）或files內之檔不存在為'WPT_DOCS_SRC_NOT_FOUND'；目標與來源重疊為'WPT_DOCS_PATH_OVERLAP'：
+fdTar位於fdDist或fdSrc之內（給files者不限制位於fdSrc之內）、fdDist或fdSrc或files內之檔位於fdTar之內、fdTar內之子資料夾經連結指到fdTar之外、實際位置取不到（如無權限）；皆以路徑與連結解開後之實際位置各判定一次。
 無法改寫之網址（網址含樣板變數、無檔案路徑、無法解碼、路徑非單純之/dist/檔案、擁有者不明）不拋錯，保留原網址並列入warnings。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="genDocsExams.mjs.html">genDocsExams.mjs</a>, <a href="genDocsExams.mjs.html#line101">line 101</a>
+        <a href="genDocsExams.mjs.html">genDocsExams.mjs</a>, <a href="genDocsExams.mjs.html#line113">line 113</a>
     </li></ul></dd>
     
 
@@ -2829,7 +2830,7 @@ rewrites為改寫之網址陣列[{ file, from, to }]、keeps為依keepCdn保留�
 
         
 <div class="param-desc">
-    <p>回傳readme資料物件</p>
+    <p>回傳readme資料物件{ content, lines }，content為檔案全文字串，lines為各列文字陣列(CRLF與LF換行皆可，不含換行字元)</p>
 </div>
 
 
@@ -3233,14 +3234,15 @@ modifyReadme()</code></pre>
 · 免編譯 ESM worker:new Worker(URL)直接跑 .mjs 檔,worker 內可正常 import 專案模組與 node_modules。
 · 持久 pool:每個 worker 只建立一次(import core、模組級預計算、initData 注入都只付一次),跑完整批工作才 terminate;對比「每批新建 worker + eval bundle」省去重複啟動 / 解析 / 預計算成本。
 · 動態派工:閒置的 worker 自動領取下一個 job(內建負載均衡,不需 caller 預先平衡 job 順序)。
-· lifecycle 對稱:全部完成(或失敗)一律 terminate 所有 worker,直跑 node 不會 hang。</p>
+· lifecycle 對稱:全部完成(或失敗)一律 terminate 所有 worker,並等其全部結束才 resolve 或 reject,直跑 node 不會 hang。</p>
 <p>worker 協定(worker entry 檔須遵守):</p>
 <ol>
 <li>經 workerData 收 initData(一次)。</li>
 <li>收 { k, job } → 計算 → 回 { k, r }。</li>
 <li>單 job 失敗回 { k, err }(err 為字串)→ 不炸批,主程序印錯後續跑。</li>
 <li>worker 載入 / init 失敗(import 錯、workerData 處理 throw)→ 整批 fail-fast 拋錯(不默跑)。</li>
-<li>worker 不得自行退出:整批完成前之任何退出(含 process.exit(0))、worker 建立失敗、結果反序列化失敗、job 無法結構化複製、cb 拋錯 → 皆整批 fail-fast 拋錯並 terminate 全部 worker(不懸置、不遺留)。</li>
+<li>worker 不得自行退出:整批完成前之任何退出(含 process.exit(0))、worker 建立失敗、結果反序列化失敗、job 無法結構化複製、cb 拋錯或回傳被拒之 Promise → 皆整批 fail-fast 拋錯並 terminate 全部 worker(不懸置、不遺留)。
+worker 只得送出第 2、3 條之訊息:非物件,或 k 不是 job 索引者 → 整批 fail-fast 拋錯(WPT_PARFOR_MESSAGE)。</li>
 <li>worker entry 須綁 parentPort.on('messageerror', (err) =&gt; { throw err }):job 於 worker 端反序列化失敗時該 job 不會送達、主程序無從得知,拋出即成 worker 未捕捉例外 → 經第 4、5 條之 error 路徑整批 fail-fast(帶原始錯誤);未綁者遇此情形整批懸置。</li>
 </ol>
 <p>適用:CPU 密集的純計算(大量迴圈、數值運算、回測撮合),且工作可拆成多個彼此獨立的 job
@@ -3250,7 +3252,7 @@ modifyReadme()</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="parfor.mjs.html">parfor.mjs</a>, <a href="parfor.mjs.html#line35">line 35</a>
+        <a href="parfor.mjs.html">parfor.mjs</a>, <a href="parfor.mjs.html#line36">line 36</a>
     </li></ul></dd>
     
 
@@ -3394,7 +3396,7 @@ modifyReadme()</code></pre>
                 </td>
             
 
-            <td class="description last"><p>輸入工作陣列(非陣列即 reject,WPT_INVALID_JOBS),每個 job 經 postMessage 結構化複製傳入 worker</p></td>
+            <td class="description last"><p>輸入工作陣列(非陣列即 reject,WPT_INVALID_JOBS),呼叫當下即取定,其後增刪、替換不影響本批;每個 job 經 postMessage 結構化複製傳入 worker</p></td>
         </tr>
 
     
@@ -3575,7 +3577,7 @@ modifyReadme()</code></pre>
                 </td>
             
 
-            <td class="description last"><p>輸入每個 job 完成即時回呼函數,簽名為 cb(r, k),r 為該 job 回傳值、k 為 job 索引,job 失敗時 r 為 undefined(錯誤已印出,不中斷整批);cb 自身拋錯則整批 fail-fast 拋錯,整批結束後不再呼叫,預設 null</p></td>
+            <td class="description last"><p>輸入每個 job 完成即時回呼函數,簽名為 cb(r, k),r 為該 job 回傳值、k 為 job 索引,job 失敗時 r 為 undefined(錯誤已印出,不中斷整批);可為 async 函數,等其完成才計該 job 完成並派下一個工作給該 worker,故同時進行之 cb 數不超過 takeLimit;cb 拋錯或回傳被拒之 Promise 則整批以該錯誤 fail-fast 拋錯,整批結束後不再呼叫,預設 null</p></td>
         </tr>
 
     
@@ -3615,7 +3617,7 @@ modifyReadme()</code></pre>
                 </td>
             
 
-            <td class="description last"><p>輸入是否回傳 results 陣列布林值,true 時依 job 索引對位回傳,預設 false(省記憶體,結果由 cb 收)</p></td>
+            <td class="description last"><p>輸入是否回傳 results 陣列布林值,true 時依 job 索引對位回傳(失敗之 job 為 undefined),預設 false(省記憶體,結果由 cb 收)</p></td>
         </tr>
 
     
@@ -3648,7 +3650,7 @@ modifyReadme()</code></pre>
 
         
 <div class="param-desc">
-    <p>回傳 Promise,resolve 時:opt.returnResult 為 true 回傳 results 陣列(依 job 索引對位),否則回傳 undefined</p>
+    <p>回傳 Promise,resolve 時:opt.returnResult 為 true 回傳 results 陣列(依 job 索引對位),否則回傳 undefined;resolve 或 reject 時全部 worker 皆已結束</p>
 </div>
 
 
@@ -3870,7 +3872,7 @@ modifyReadme()</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="rollupCode.mjs.html">rollupCode.mjs</a>, <a href="rollupCode.mjs.html#line30">line 30</a>
+        <a href="rollupCode.mjs.html">rollupCode.mjs</a>, <a href="rollupCode.mjs.html#line31">line 31</a>
     </li></ul></dd>
     
 
@@ -4082,7 +4084,7 @@ modifyReadme()</code></pre>
                 </td>
             
 
-            <td class="description last"><p>輸入待轉譯程式碼格式字串，可選'js'、'mjs'，預設'js'</p></td>
+            <td class="description last"><p>輸入待轉譯程式碼格式字串(即副檔名，只含英文字母與數字)，可選'js'、'mjs'，非此類者視為未給，預設'js'</p></td>
         </tr>
 
     
@@ -4622,7 +4624,7 @@ modifyReadme()</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="rollupFile.mjs.html">rollupFile.mjs</a>, <a href="rollupFile.mjs.html#line64">line 64</a>
+        <a href="rollupFile.mjs.html">rollupFile.mjs</a>, <a href="rollupFile.mjs.html#line95">line 95</a>
     </li></ul></dd>
     
 
@@ -4850,7 +4852,7 @@ modifyReadme()</code></pre>
                 </td>
             
 
-            <td class="description last"><p>輸入轉譯檔案至儲存資料夾字串，給定時為寫檔模式(資料夾不存在則建立，為檔案或無法建立則reject)並回傳'finish'；未給(undefined、null)時為回傳程式碼模式，於記憶體產出、不寫入任何檔案且不產生sourcemap，回傳轉譯後程式碼字串；給了而無效(空字串、非字串、含NUL字元、讀取拋錯)即reject(WPT_INVALID_OPT)，不視為未給，預設null</p></td>
+            <td class="description last"><p>輸入轉譯檔案至儲存資料夾字串，給定時為寫檔模式(資料夾不存在則於各項輸入檢測通過後建立，為檔案或無法建立則reject)並回傳'finish'；未給(undefined、null)時為回傳程式碼模式，於記憶體產出、不寫入任何檔案且不產生sourcemap，回傳轉譯後程式碼字串；給了而無效(空字串、非字串、含NUL字元、讀取拋錯)即reject(WPT_INVALID_OPT)，不視為未給，預設null</p></td>
         </tr>
 
     
@@ -5618,13 +5620,14 @@ modifyReadme()</code></pre>
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>使用rollup轉譯檔案</p>
-<p>建置期檢查同rollupFile，fns各檔即入口(format非es、system時，任一檔同時有default與具名匯出即reject)。</p></li></ul></dd>
+<p>建置期檢查同rollupFile，fns各檔即入口(format非es、system時，任一檔同時有default與具名匯出即reject)。
+各項輸入皆先於清空fdTar檢測，任一無效即reject且不更動fdTar。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="rollupFiles.mjs.html">rollupFiles.mjs</a>, <a href="rollupFiles.mjs.html#line35">line 35</a>
+        <a href="rollupFiles.mjs.html">rollupFiles.mjs</a>, <a href="rollupFiles.mjs.html#line36">line 36</a>
     </li></ul></dd>
     
 
@@ -5775,7 +5778,7 @@ modifyReadme()</code></pre>
                 </td>
             
 
-            <td class="description last"><p>輸入原始碼檔案名稱字串陣列，各檔案含副檔名，不含所在資料夾</p></td>
+            <td class="description last"><p>輸入原始碼檔案名稱字串或非空之字串陣列，各檔案含副檔名，不含所在資料夾；非此類(空字串、空陣列、任一項非字串或為空字串)即reject(WPT_INVALID_FNS)，任一檔不存在亦reject(WPT_INVALID_FPSRC)</p></td>
         </tr>
 
     
@@ -5815,7 +5818,7 @@ modifyReadme()</code></pre>
                 </td>
             
 
-            <td class="description last"><p>輸入原始碼檔案所在資料夾字串，預設'./'</p></td>
+            <td class="description last"><p>輸入原始碼檔案所在資料夾字串，給定時須為既存資料夾否則reject(WPT_INVALID_FDSRC)，預設'./'</p></td>
         </tr>
 
     
@@ -5855,7 +5858,7 @@ modifyReadme()</code></pre>
                 </td>
             
 
-            <td class="description last"><p>輸入轉譯檔案至儲存資料夾字串，給定時先清空該資料夾(不存在則建立)，清空失敗(含暫時性占用重試後仍失敗)即reject且不建置；未給(undefined、null)時不清空且為回傳程式碼模式；給了而無效(空字串、非字串、含NUL字元、讀取拋錯)即reject(WPT_INVALID_OPT)，不視為未給，預設null</p></td>
+            <td class="description last"><p>輸入轉譯檔案至儲存資料夾字串，給定時先清空該資料夾(不存在則建立)，清空失敗(含暫時性占用重試後仍失敗)即reject且不建置；任一來源檔位於該資料夾之內(連結解開後再判定一次)即reject(WPT_CLEAN_FOLDER)而不清空；未給(undefined、null)時不清空且為回傳程式碼模式；給了而無效(空字串、非字串、含NUL字元、讀取拋錯)即reject(WPT_INVALID_OPT)，不視為未給，預設null</p></td>
         </tr>
 
     
@@ -6572,7 +6575,7 @@ modifyReadme()</code></pre>
 
     
 
-    <h4 class="name" id="rollupNodePolyfills"><span class="type-signature"></span>rollupNodePolyfills<span class="signature">()</span><span class="type-signature"> &rarr; {Object}</span></h4>
+    <h4 class="name" id="rollupNodePolyfills"><span class="type-signature"></span>rollupNodePolyfills<span class="signature">(cwd<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
 
@@ -6588,7 +6591,7 @@ modifyReadme()</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="rollupNodePolyfills.mjs.html">rollupNodePolyfills.mjs</a>, <a href="rollupNodePolyfills.mjs.html#line23">line 23</a>
+        <a href="rollupNodePolyfills.mjs.html">rollupNodePolyfills.mjs</a>, <a href="rollupNodePolyfills.mjs.html#line25">line 25</a>
     </li></ul></dd>
     
 
@@ -6633,6 +6636,76 @@ modifyReadme()</code></pre>
 
 
 
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+        <th>Default</th>
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>cwd</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>process.cwd()</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入工作目錄之絕對路徑字串, 建置入口給其進入時所取者(帳本R38), 預設process.cwd()</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
 
 
 
@@ -6691,13 +6764,14 @@ modifyReadme()</code></pre>
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>使用rollup轉譯外部指定的核心分析程式碼檔案，並封裝至前端web worker與後端worker內</p>
+<p>原始碼之預設匯出須為計算函數，產物為parfor(pgs, opt)函數：pgs內各項分別交由worker執行該計算函數，結果經opt.cb逐項回呼，或於opt.returnResult為true時一併回傳。</p>
 <p>建置期檢查同rollupWorker(原始碼不可使用import.meta.url；runin為browser時inner不得引用外部模組)。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="rollupParfor.mjs.html">rollupParfor.mjs</a>, <a href="rollupParfor.mjs.html#line209">line 209</a>
+        <a href="rollupParfor.mjs.html">rollupParfor.mjs</a>, <a href="rollupParfor.mjs.html#line206">line 206</a>
     </li></ul></dd>
     
 
@@ -6880,48 +6954,12 @@ modifyReadme()</code></pre>
             
                 <td class="default">
                 
-                    <code>'object'</code>
+                    <code>'function'</code>
                 
                 </td>
             
 
-            <td class="description last"><p>輸入模組類型字串，可選'function'、'object'。若使用'function'，於初始化後可呼叫terminate銷毀；若使用'object'，預設execObjectFunsByInstance為true，執行完指定函數後亦自動銷毀，若改execObjectFunsByInstance為false，就一樣得於初始化後呼叫terminate銷毀。回傳函數或物件。轉譯後會掛載模組名稱至window下，若type使用'function'時則window['模組名稱']為函數，得自己初始化才能呼叫其內函數或監聽事件；若type使用'object'時則window['模組名稱']為物件，可直接呼叫其內函數預設'object'</p></td>
-        </tr>
-
-    
-
-        <tr>
-            
-                <td class="name"><code>funNames</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">Array</span>
-
-
-
-            
-            </td>
-
-            
-                <td class="attributes">
-                
-
-                
-
-                
-                </td>
-            
-
-            
-                <td class="default">
-                
-                </td>
-            
-
-            <td class="description last"><p>輸入模組可被呼叫的函數名稱陣列</p></td>
+            <td class="description last"><p>輸入模組類型字串，只支援'function'，給予其他非空字串即reject(WPT_INVALID_TYPE)，預設'function'</p></td>
         </tr>
 
     
@@ -7034,86 +7072,6 @@ modifyReadme()</code></pre>
             
 
             <td class="description last"><p>輸入轉譯完程式碼檔案儲存位置字串</p></td>
-        </tr>
-
-    
-
-        <tr>
-            
-                <td class="name"><code>nameDistType</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">String</span>
-
-
-
-            
-            </td>
-
-            
-                <td class="attributes">
-                
-                    &lt;optional><br>
-                
-
-                
-
-                
-                </td>
-            
-
-            
-                <td class="default">
-                
-                    <code>''</code>
-                
-                </td>
-            
-
-            <td class="description last"><p>輸入轉譯檔案名稱格式字串，可選'kebabCase'，預設''</p></td>
-        </tr>
-
-    
-
-        <tr>
-            
-                <td class="name"><code>hookNameDist</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">function</span>
-
-
-
-            
-            </td>
-
-            
-                <td class="attributes">
-                
-                    &lt;optional><br>
-                
-
-                
-
-                
-                </td>
-            
-
-            
-                <td class="default">
-                
-                    <code>null</code>
-                
-                </td>
-            
-
-            <td class="description last"><p>輸入強制指定轉譯檔案名稱函數，預設null，會複寫nameDistType之處理結果</p></td>
         </tr>
 
     
@@ -7274,86 +7232,6 @@ modifyReadme()</code></pre>
             
 
             <td class="description last"><p>輸入轉譯是否自動加入Nodejs polyfill布林值，主要把Nodejs語法(例如fs)轉為瀏覽器端語法，預設false</p></td>
-        </tr>
-
-    
-
-        <tr>
-            
-                <td class="name"><code>execFunctionByInstance</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">Boolean</span>
-
-
-
-            
-            </td>
-
-            
-                <td class="attributes">
-                
-                    &lt;optional><br>
-                
-
-                
-
-                
-                </td>
-            
-
-            
-                <td class="default">
-                
-                    <code>true</code>
-                
-                </td>
-            
-
-            <td class="description last"><p>輸入若模組類型為物件type='function'時，是否將function視為使用獨立實體執行並自動銷毀實體布林值，例如原模組就是一個運算函數，不需要回傳eventemmitter監聽事件，預設true</p></td>
-        </tr>
-
-    
-
-        <tr>
-            
-                <td class="name"><code>execObjectFunsByInstance</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">Boolean</span>
-
-
-
-            
-            </td>
-
-            
-                <td class="attributes">
-                
-                    &lt;optional><br>
-                
-
-                
-
-                
-                </td>
-            
-
-            
-                <td class="default">
-                
-                    <code>true</code>
-                
-                </td>
-            
-
-            <td class="description last"><p>輸入若模組類型為物件type='object'時，各函式是否使用獨立實體執行布林值，例如使用到stream的各函式會因共用同一個實體導致降速，故各函數需自動有各自實體，預設true</p></td>
         </tr>
 
     
@@ -7794,7 +7672,7 @@ modifyReadme()</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="rollupVueToHtml.mjs.html">rollupVueToHtml.mjs</a>, <a href="rollupVueToHtml.mjs.html#line25">line 25</a>
+        <a href="rollupVueToHtml.mjs.html">rollupVueToHtml.mjs</a>, <a href="rollupVueToHtml.mjs.html#line46">line 46</a>
     </li></ul></dd>
     
 
@@ -7943,7 +7821,7 @@ modifyReadme()</code></pre>
                 </td>
             
 
-            <td class="description last"><p>輸入輸出html的位置字串，並於該目錄下會出現打包後的js檔與map檔；該目錄會先被清空(opt.bInline為true者不清空)，故不得為工作目錄或其上層(如只給'app.html')，否則reject(WPT_CLEAN_FOLDER)且不刪除任何檔；給了而無效(空字串、非字串、含NUL字元、以分隔字元結尾、無檔名)即reject(WPT_INVALID_FPTAR)，預設'./docs/examples/app.html'</p></td>
+            <td class="description last"><p>輸入輸出html的位置字串，並於該目錄下會出現打包後的js檔與map檔，檔名皆取其主檔名(只去除最後一個副檔名，可含點、連字號等)，html之副檔名固定為.html；該目錄會先被清空(opt.bInline為true者不清空)，故不得為工作目錄或其上層(如只給'app.html')，src亦不得位於該目錄之內，否則reject(WPT_CLEAN_FOLDER)且不刪除任何檔；給了而無效(空字串、非字串、含NUL字元、以分隔字元結尾、檔名以點起首)即reject(WPT_INVALID_FPTAR)，預設'./docs/examples/app.html'</p></td>
         </tr>
 
     
@@ -9378,7 +9256,7 @@ modifyReadme()</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="rollupWorkerCore.mjs.html">rollupWorkerCore.mjs</a>, <a href="rollupWorkerCore.mjs.html#line906">line 906</a>
+        <a href="rollupWorkerCore.mjs.html">rollupWorkerCore.mjs</a>, <a href="rollupWorkerCore.mjs.html#line907">line 907</a>
     </li></ul></dd>
     
 
@@ -10790,7 +10668,7 @@ modifyReadme()</code></pre>
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 06:48:30 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 18:27:12 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

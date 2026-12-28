@@ -52,8 +52,9 @@
 
 - **規則**:①模式只依參數判定:給了 fdTar(非空字串)即寫檔模式,資料夾不存在則建立,為檔案或無法建立即 reject(訊息含 `opt.fdTar`);未給才為回傳程式碼模式。②回傳程式碼模式以 `bundle.generate()` 於記憶體產出,**不寫任何檔案**(成功與失敗皆然),不產生 sourcemap(無檔可指;bSourcemap 之任何值皆不產),回傳碼與寫檔模式(bSourcemap false)之檔案內容逐位元組相同。③generate 產出多於 1 項(外掛 emitFile 之 asset、sourcemap 資產)即 reject,不靜默丟失。④未給 fpSrc 時,fdSrc 給定即須為既存資料夾,否則 reject(訊息含 `opt.fdSrc`),不改用 `'./'`;未給才為 `'./'`。⑤內部呼叫須能回傳程式碼者明給 `fdTar: ''`(rollupCode、rollupParfor 之最終 rollupFile;rollupParfor 展開之 opt 若帶 fdTar,原會寫檔並把字串 `'finish'` 寫入產物);rollupWorkerCore 之 rpOpt 不展開 opt,未給 fdTar 即回傳模式。
 - **理由**:原回傳模式以 `bundle.write` 寫 `./temp-<id>` 再讀回,bSourcemap 預設 true 時遺留 `temp-<id>.map`,回傳碼末行指向已刪之暫存檔;行程中止於寫後讀前則主檔亦遺留;cwd 唯讀即失敗;給了 fdTar 而不可用時靜默改走回傳模式(呼叫端以為已寫檔,等同吞錯,全庫連動時會帶舊產物發布)。對標:rollup `generate`、esbuild `write:false` 皆於記憶體產出。
-- **站點**:`src/rollupFile.mjs`:fdTar :76–:90、fdSrc :95–:111、sourcemap :408、generate 與守門 :418–:431、write :433–:438;`rollupFile`(公開)與 `rollupFileCore`(內部,R12)之分工 :48–:62;`src/rollupCode.mjs:116`、`src/rollupParfor.mjs:296`(明給 `fdTar: ''`);`src/rollupFiles.mjs`(逐檔呼叫 rollupFile,未給 fdTar 即回傳模式)(皆已套)。
-- **殘餘(設計事實,見四之二)**:rollupCode 仍把輸入寫成 cwd 暫存檔(`./temp-<id>-<name>.js`,供合併碼之相對路徑解析,finally 刪除);rollupFile 恆讀 cwd 之 `package.json`(banner 用)。
+- **站點**:`src/rollupFile.mjs` 之 `rollupFileCore`(fdTar 之建立、`generate` 與守門、`write`)、`findFpSrc`(fdSrc、fn、fpSrc)、`rollupFile`(公開)與 `rollupFileAt`、`rollupFileCore`(內部,R12、R38)之分工;`src/rollupCode.mjs`、`src/rollupParfor.mjs` 明給 `fdTar: null`;`src/rollupFiles.mjs` 逐檔呼叫 `rollupFileAt`,未給 fdTar 即回傳模式(皆已套)。
+- **建立 fdTar 之時點**(晚於 1.1.45):來源檔、`replace`、檔名回呼皆通過之後(R39)。
+- **殘餘(設計事實,見四之二)**:rollupCode 仍把輸入寫成 cwd 暫存檔(`./temp-<id>-<name>.js`,供合併碼之相對路徑解析,finally 刪除);rollupFile 恆讀 cwd 之 `package.json`(banner 用)。暫存檔名之 `name` 中不宜作檔名之字元一律換為 `_` 且至多 64 字,`formatIn` 不是英數字者視為未給(`js`);不影響產物(晚於 1.1.45)。
 - **測試**:`test/unit-rollupFileReturnCode.test.mjs`「rollupFile回傳程式碼模式」11 條(format es/umd/iife/cjs × bSourcemap 未給/false/true/'inline':cwd 不新增、無指向檔案之 sourceMappingURL、與寫檔模式逐位元組相同;同 cwd 並發 3 個;.vue;bMinify false＋css;建置失敗;format 不支援;rollupFiles 未給 fdTar;rollupWorkerCore bReturnCode),「產製路徑不可用即reject」中 fdTar 為檔案、fdTar 上層為檔案、fdSrc 非資料夾、rollupParfor 帶 fdTar 4 條。每案於 `test/_tmp/rollupFileReturnCode/<案>/` 之隔離 cwd 以乾淨子程序執行(cwd 之副作用不可在 mocha 行程內量測)。③之守門於現行外掛組合不可達(回傳模式 sourcemap 恆 false、postcss 為注入、`inlineDynamicImports:true`),無測試;觸發條件以探測證之(rollup 3.30.0:sourcemap true 時 generate 產出 chunk＋`.map` asset,外掛 emitFile 時產出 chunk＋asset)。
 
 ### R15 targets 依值生效、預設產物不變;rollupCode 不改寫呼叫端之 opt
@@ -106,7 +107,7 @@
 - **作法與理由**:
   - ① vue(`src/rollupVue.mjs`):rollup-plugin-vue 5.1.9 預設(非 production)之 scopeId 為 hash(完整路徑+原始碼);樣式 map 之 sources 為完整路徑並含整份 sfc 原始碼而嵌入產物;`<style module>` 類名以相對 cwd 之資料夾組成(跨磁碟機即完整路徑)。以外掛正式選項處理:`beforeAssemble` 移除樣式 map、scopeId 改為 sha256(檔名、原始碼、編譯後之模板與樣式〔不含舊 id〕);`style.postcssModulesOptions.generateScopedName` 改為「檔名-類名-雜湊」。檔名與原始碼由包住 `transform` 之 `AsyncLocalStorage` 帶入(多檔並行轉譯各自獨立)。script 之 `needMap` 保留,產物 `.map` 之 sources 不變(壓縮產物只有 mappings 隨內容改變)。
   - **scopeId 不可只取檔名+原始碼**(該外掛 production 時之取法):`<style src>`、`<template src>` 之內容不在原始碼內,兩元件 sfc 逐字相同時同 id,樣式注入器依 id 去重,後者之樣式不被注入。
-  - ② bNodePolyfill(`src/rollupNodePolyfills.mjs`):原外掛以 baseDir '/' 算 `__dirname`、`__filename`,得建置機路徑(去磁碟代號、反斜線未跳脫而值毀損),其虛擬模組 id 為隨機字串並寫入 `.map` 之 sources。改為相對 cwd 之 posix 路徑(`JSON.stringify` 跳脫)、id 由相對路徑決定、不入 sources;`__filename` 沿用原外掛行為(值同 `__dirname`)。
+  - ② bNodePolyfill(`src/rollupNodePolyfills.mjs`):原外掛以 baseDir '/' 算 `__dirname`、`__filename`,得建置機路徑(去磁碟代號、反斜線未跳脫而值毀損),其虛擬模組 id 為隨機字串並寫入 `.map` 之 sources。改為相對 cwd 之 posix 路徑(`JSON.stringify` 跳脫)、id 由相對路徑決定、不入 sources;`__filename` 沿用原外掛行為(值同 `__dirname`)。注入範圍(cwd 之 `node_modules` 內之 `.js`)由包裝以字串前綴判定(2026-12-28 排程第 1743 項;R38):原外掛以 glob 判定,資料夾路徑含圓括號、大括號時被當成樣式語法而完全不注入。
   - ③ `.map` 之 sources(`src/rollupFile.mjs` 之 `sourcemapPathTransform`):來源與輸出分屬不同根(跨磁碟機)時 rollup 只能給完整路徑,改只留檔名;相對路徑者原樣。
 - **站點全集**(產生產物之路徑皆經 `rollupFileCore`;`rollupFiles`、`rollupVueToHtml` 經 `rollupFile`):
 
@@ -123,7 +124,7 @@
 | `rollupVueToHtml` 之 html | 未套(非路徑) | `?${Date.now()}` 快取版號使 html 逐次不同;不含路徑 |
 
 - **盤點指令**:見頂部表 R30 兩列。改打包外掛或其版本時重跑本表之測試。
-- **測試**:`test/unit-buildPath.test.mjs`(16 案;以子程序於兩個不同名稱、層數之專案資料夾建置後比對,洩漏偵測器另有自檢)。
+- **測試**:`test/unit-buildPath.test.mjs`(17 案;以子程序於兩個不同名稱、層數之專案資料夾建置後比對,洩漏偵測器另有自檢)。
 - **不在本規則內**:原始碼換行(CRLF、LF)不同之兩份 checkout 屬不同原始碼;原始碼與 `opt.replace` 之值自行寫入之路徑字面值照原樣進產物。
 
 ### R32 外部套件之預設匯入:umd、cjs、amd、iife 產物取其 default,無者取整體
@@ -165,9 +166,10 @@
   3. 改寫後以 `vm.Script` 只編譯不執行.不過者,正規式之否定後查 `(?<!--` 改寫為 `(?<!\x2D-` 再試一次(「`<`」為語法之一部分);該寫法於字元集合內會改變範圍,故不作為第一選擇.仍不過即拋 `WPT_INLINE_SCRIPT`,不產出.
   4. 含 NUL 或不成對代理字元者拒收:寫檔或瀏覽器解析 html 時會被換成其他字元.
   5. `rollupVueToHtml` 之 `bInline` 為 `true` 時只寫一個 html,不清空所在目錄;未給或非 `true` 者產物不變.
+  6. `rollupVueToHtml` 之 `tar` 只去最後一個副檔名(`my.app.html` → `my.app.umd.js`),不在第一個 `.` 截斷;檔名不是 JavaScript 識別字時,頁面以 `window["<名稱>"]` 取元件(含點者依 umd 之掛載方式逐段取),是識別字者頁面內容不變;頁面引用程式檔之網址只編碼會改變網址或屬性值意義之字元(晚於 1.1.45)。去副檔名後為空或以 `.` 起首者拒絕(`WPT_INVALID_FPTAR`)。
 - **已知限制**:`String.raw` 與 `RegExp` 之 `source` 讀得出 `\x3C`;`head`、`globals`、`external` 所引用之檔案由使用端自行內嵌;嚴格之 CSP(禁止 inline script)頁面不適用.
 - **盤點**:`git grep -nE "data:text/javascript|<script" -- src ':!src/*.umd.js'`(worker 之 `data:` 網址為另一用途,網址短且不掛頁面事件).
-- **測試**:`test/unit-inlineScript.test.mjs`(9 案,含固定種子 3000 組隨機字樣之對拍)、`test/e2e-inlineHtml.test.mjs`(3 案,真瀏覽器以 `file://` 開啟,含「只處理 `</script`」之對照).
+- **測試**:`test/unit-inlineScript.test.mjs`(9 案,含固定種子 3000 組隨機字樣之對拍)、`test/e2e-inlineHtml.test.mjs`(真瀏覽器以 `file://` 開啟,含「只處理 `</script`」之對照;另以 8 種檔名 × 內嵌與否各載入一次).
 
 ### R36 產生說明文件之記憶體用量:jsdoc 之標籤替換不得留住整頁內容
 

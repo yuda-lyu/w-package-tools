@@ -288,7 +288,7 @@ describe('路徑是否在基準夾內以分段判定(規則帳本R26)', function
 
     describe('genDocsExams: opt.fdTar位於來源(dist、範例夾)之內即拒', function() {
 
-        //place: (d, 範例夾s, dist) → fdTar; want為'IN_SRC'、'IN_DIST'、'OK'或'NO_DRIVE'
+        //place: (d, 範例夾s, dist) → fdTar; want為'IN_SRC'、'IN_DIST'、'HAS_DIST'(目標含來源, 帳本R39)、'OK'或'NO_DRIVE'
         let run = (place, want) => {
             let d = mkCase()
             let fdSrc = path.join(d, 'examples')
@@ -303,6 +303,11 @@ describe('路徑是否在基準夾內以分段判定(規則帳本R26)', function
                 //R21、R26: 目標位於來源內即拋WPT_DOCS_PATH_OVERLAP, 先於任何寫入
                 let msg = `opt.fdTar[${t}] must not be inside source folder[${want === 'IN_SRC' ? fdSrc : fdDist}]`
                 assert.strict.deepStrictEqual([r.thrown && r.e.code, r.thrown && r.e.message], ['WPT_DOCS_PATH_OVERLAP', msg], showErr(r))
+                assert.strict.deepStrictEqual(snap(d), before0)
+            }
+            else if (want === 'HAS_DIST') {
+                //R21⑦、R39: 來源位於目標之內者會被原地改寫, 先於任何寫入即拒
+                assert.strict.deepStrictEqual([r.thrown && r.e.code, r.thrown && r.e.message], ['WPT_DOCS_PATH_OVERLAP', `source folder[${fdDist}] must not be inside opt.fdTar[${t}]`], showErr(r))
                 assert.strict.deepStrictEqual(snap(d), before0)
             }
             else if (want === 'NO_DRIVE') {
@@ -324,7 +329,7 @@ describe('路徑是否在基準夾內以分段判定(規則帳本R26)', function
             ['範例夾內名稱以..起首之子項 → 拒', (d, s) => `${s}${path.sep}..foo`, 'IN_SRC'],
             ['範例夾內名稱以..起首之子項之內 → 拒', (d, s) => `${s}${path.sep}..foo${path.sep}x`, 'IN_SRC'],
             ['dist內名稱以..起首之子項 → 拒', (d, s, t) => `${t}${path.sep}..foo`, 'IN_DIST'],
-            ['範例夾之上層(..) → 照常', (d, s) => path.resolve(s, '..'), 'OK'],
+            ['來源之上層(..), 即目標含來源 → 拒', (d, s) => path.resolve(s, '..'), 'HAS_DIST'],
             ['同層他項(../x) → 照常', (d, s) => path.resolve(s, '..', 'x'), 'OK'],
             ['同層而名稱以來源名起首 → 照常', (d, s) => `${s}-x`, 'OK'],
             ['絕對路徑在外 → 照常', (d) => path.join(d, 'other', 'out'), 'OK'],

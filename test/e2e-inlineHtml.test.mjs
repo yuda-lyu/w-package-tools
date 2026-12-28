@@ -75,4 +75,31 @@ describe('e2e-inlineHtml: 以file://開啟單一html檔', function() {
         assert.deepEqual(await open(`${fdTmp}/out/app.html`), { out: value, tail: true, errs: [], nReq: 1 })
     })
 
+    //names, 輸出之檔名(不含.html): 合法識別字、含連字號、含多個點、保留字、數字開頭、含網址之特殊字元、非ASCII
+    let names = ['app', 'my-app', 'my.app', 'a-1.b-2.c', 'class', '1app', 'x #1%20&y', '範例.一']
+
+    for (let bInline of [false, true]) {
+        it(`rollupVueToHtml(bInline為${bInline}): 檔名含連字號、多個點等者, 開啟即執行元件之程式, 沒有錯誤`, async function() {
+            let vueStub = 'var Vue = function(o) { var e = document.createElement("p"); e.id = "out"; e.textContent = Vue.msg; document.querySelector(o.el).appendChild(e) }; Vue.component = function(k, c) { Vue.msg = c.data().msg }'
+            fs.writeFileSync(`${fdTmp}/src/vueStub.js`, vueStub)
+            fs.writeFileSync(`${fdTmp}/src/Name.vue`, '<template>\n    <div>{{msg}}</div>\n</template>\n\n<script>\nexport default {\n    data() {\n        return { msg: \'run-ok\' }\n    }\n}\n</script>\n')
+            browser = await chromium.launch({ headless: true })
+            let got = {}
+            for (let [i, name] of names.entries()) {
+                let fd = `${fdTmp}/names-${bInline}-${i}`
+                await rollupVueToHtml(`${fdTmp}/src/Name.vue`, `${fd}/${name}.html`, { bInline, fpVue: `${fdTmp}/src/vueStub.js` })
+                assert.deepEqual(fs.readdirSync(fd).sort(), bInline ? [`${name}.html`] : [`${name}.html`, `${name}.umd.js`, `${name}.umd.js.map`])
+                let page = await browser.newPage()
+                let errs = []
+                page.on('pageerror', (err) => errs.push(err.message))
+                page.on('requestfailed', (r) => errs.push(`requestfailed ${r.url()}`))
+                await page.route(/^https?:/, (r) => r.fulfill({ contentType: 'text/javascript', body: r.request().url().includes('/npm/vue@') ? vueStub : '' })) //不對外連線: CDN之vue以替身回應
+                await page.goto(pathToFileURL(`${fd}/${name}.html`).href)
+                got[name] = [await page.evaluate(() => (document.querySelector('#app #out') || {}).textContent), errs]
+                await page.close()
+            }
+            assert.deepEqual(got, Object.fromEntries(names.map((name) => [name, ['run-ok', []]])))
+        })
+    }
+
 })

@@ -1,11 +1,11 @@
-// import path from 'path'
+import path from 'path'
 import fs from 'fs'
 import _ from 'lodash-es'
 import w from './wsemip.umd.js'
 // import rollupNodeWorker from './rollupNodeWorker.mjs'
 // import rollupWebWorker from './rollupWebWorker.mjs'
-import rollupWorkerCore from './rollupWorkerCore.mjs'
-import rollupCode from './rollupCode.mjs'
+import { rollupWorkerCoreAt } from './rollupWorkerCore.mjs'
+import { rollupCodeAt } from './rollupCode.mjs'
 import { rejectWpt, rmTempFile, isPathStr, msgOptPath, snapOpt } from './wptCommon.mjs'
 
 
@@ -98,6 +98,9 @@ function mergeCore(runin, fpSrcNW, fpSrcWW) {
  */
 async function rollupWorker(opt = {}) {
 
+    //cwd, 進入時即取定(帳本R38): 各階段皆以此為準, 建置途中宿主改變工作目錄不影響
+    let cwd = process.cwd()
+
     //snapOpt, opt之檢測與快照(帳本R33), 其後只用快照
     let so = snapOpt(opt)
     if (!so.ok) {
@@ -116,6 +119,7 @@ async function rollupWorker(opt = {}) {
     if (!w.fsIsFile(fpSrc)) {
         return rejectWpt('WPT_INVALID_FPSRC', 'invalid opt.fpSrc: must be an existing file')
     }
+    fpSrc = path.resolve(cwd, fpSrc)
 
     //fn
     let fn = w.getFileName(fpSrc)
@@ -125,6 +129,7 @@ async function rollupWorker(opt = {}) {
     if (!isPathStr(fpTar)) {
         return rejectWpt('WPT_INVALID_FPTAR', msgOptPath('fpTar'))
     }
+    fpTar = path.resolve(cwd, fpTar)
 
     //nameDistType
     let nameDistType = _.get(opt, 'nameDistType', null)
@@ -215,49 +220,52 @@ async function rollupWorker(opt = {}) {
         console.log('transpiling: ' + w.getFileName(fpSrc))
     }
 
-    //id
+    //id, 相對寫法只供合併層之import(該層暫存檔與其同位於cwd), 檔案操作一律經abs取絕對路徑
     let id = w.genID()
     let fpSrcNW = `./temp-${id}-nw.js`
     let fpSrcWW = `./temp-${id}-ww.js`
     let fpSrcMg = `./temp-${id}-mg.js`
+    let abs = (fp) => path.resolve(cwd, fp)
 
     async function core() {
 
         //rollupWorkerCore for nodejs worker
         let codeNW = ''
         if (runin === 'both' || runin === 'nodejs') {
-            codeNW = await rollupWorkerCore({
+            codeNW = await rollupWorkerCoreAt({
                 ...opt, //沿用設定
+                fpSrc,
                 //rollupWorkerCore須使用formatIn(可不給)與formatOut
                 formatOut: formatOutCore,
                 runin: 'nodejs',
                 bReturnCode: true,
                 bLog: false,
-            })
-            fs.writeFileSync(fpSrcNW, codeNW, 'utf8')
+            }, { cwd })
+            fs.writeFileSync(abs(fpSrcNW), codeNW, 'utf8')
         }
 
         //rollupWorkerCore for browser web worker
         let codeWW = ''
         if (runin === 'both' || runin === 'browser') {
-            codeWW = await rollupWorkerCore({
+            codeWW = await rollupWorkerCoreAt({
                 ...opt, //沿用設定
+                fpSrc,
                 //rollupWorkerCore須使用formatIn(可不給)與formatOut
                 formatOut: formatOutCore,
                 runin: 'browser',
                 bReturnCode: true,
                 bLog: false,
-            })
-            fs.writeFileSync(fpSrcWW, codeWW, 'utf8')
+            }, { cwd })
+            fs.writeFileSync(abs(fpSrcWW), codeWW, 'utf8')
         }
 
         //mergeCore, 合併nodejs與web的worker的程式碼
         let codeMerge = mergeCore(runin, fpSrcNW, fpSrcWW)
-        fs.writeFileSync(fpSrcMg, codeMerge, 'utf8')
+        fs.writeFileSync(abs(fpSrcMg), codeMerge, 'utf8')
         // fs.writeFileSync(`./z-2-node[both]-1-mergeBoth.js`, codeMerge, 'utf8')
 
         //rollupCode, 轉譯合併nodejs與web的worker的程式碼
-        let codeRes = await rollupCode(codeMerge, {
+        let codeRes = await rollupCodeAt(codeMerge, {
             //不沿用設定
             name: nameDist,
             formatOut, //rollupCode須使用formatIn(可不給)與formatOut
@@ -279,7 +287,7 @@ async function rollupWorker(opt = {}) {
                 ...external,
             ],
             bLog: false,
-        })
+        }, { cwd })
 
         //writeFileSync
         fs.writeFileSync(fpTar, codeRes, 'utf8')
@@ -305,7 +313,7 @@ async function rollupWorker(opt = {}) {
                 fps.push(fpSrcWW)
             }
             for (let fp of fps) {
-                await rmTempFile(fp)
+                await rmTempFile(abs(fp))
             }
 
         })

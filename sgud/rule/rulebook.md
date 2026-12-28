@@ -12,8 +12,8 @@
 | `rulebook_inventory.md` | 各條之盤點指令、測試指令與現值(改動涉及某條時,動工前後各跑一次) | 〈盤點指令總表〉 |
 | `rulebook_worker.md` | 輸入空間之軸、worker 之監聽與終止、隔離、資源釋放、方法呼叫之 this、事件、parfor | 〈〇、輸入空間之軸〉、R1～R4、R7、R8、R10、R13、R34 |
 | `rulebook_bundle.md` | 補全解析、換行、名稱只作資料、建置期檢查、回傳程式碼模式、targets、引用類、import.meta、匯出形狀、建置機路徑、外部套件預設匯入、內嵌於 html、說明文件之記憶體、打包之 lodash | R5、R6、R11、R12、R14～R17、R29、R30、R32、R35～R37 |
-| `rulebook_option.md` | babel 轉譯隔離、`opt.replace`、公開入口之 opt 檢測 | R25、R27、R33 |
-| `rulebook_clean.md` | 清空失敗即錯誤、內附 wsemi 之取用、暫存檔清理留痕、路徑在基準夾內之判定 | R18、R20、R26 |
+| `rulebook_option.md` | babel 轉譯隔離、`opt.replace`、公開入口之 opt 檢測、進入時取定工作目錄與輸入 | R25、R27、R33、R38 |
+| `rulebook_clean.md` | 清空失敗即錯誤、內附 wsemi 之取用、暫存檔清理留痕、路徑在基準夾內之判定、輸入檢測先於清空與來源重疊 | R18、R20、R26、R39 |
 | `rulebook_error.md` | 錯誤一律往外拋、`WPT_` 碼 | R9、R19 |
 | `rulebook_docs.md` | genDocsExams、genDocsDist、gh-pages、modifyReadme 與 API 標記區、動作檔 | R21、R23、R24、R22、R28、R31 |
 | `rulebook_test.md` | 測試須有哪些、e2e 落地映射 | 〈三、測試須有哪些〉、〈服務與 port〉、〈契約映射〉、〈案例〉、〈已知缺口〉 |
@@ -58,10 +58,13 @@
 | vue 單檔元件之轉譯(R30) | `src/rollupVue.mjs` 之 `rollupVue` | 內部用;`rollupFile` 只呼叫它,不直接 `vue()` |
 | Node 內建模組之 polyfill(R30) | `src/rollupNodePolyfills.mjs` 之 `rollupNodePolyfills` | 內部用;`rollupFile` 只呼叫它,不直接 `nodePolyfills()` |
 | 清空資料夾 | `src/buildCheck.mjs` 之 `cleanFolderStrict` | cleanFolder 與 rollupFiles 皆經它;不得再直呼 `w.fsCleanFolder` |
+| 來源檔之定位與存在檢測(R39) | `src/rollupFile.mjs` 之 `findFpSrc` | 內部用;`rollupFile`、`rollupFiles` 共用 |
+| 進入時之工作目錄(R38) | 各公開入口之 `cwd`,經 `internal.cwd` 傳入 `rollupFileAt`、`rollupCodeAt`、`rollupWorkerCoreAt` | 內部用;不經公開 `opt` |
+| 陣列、物件類選項之複製(R38) | `src/wptCommon.mjs` 之 `KEYS_COPY`、`copyValue`(於 `snapOpt` 內) | 各入口不另行複製 |
 | 瀏覽器 blob URL 之釋放 | outer `revokeUrlBlob`(nodejs 為空函數)＋inner 開頭自行 revoke | emitFatal、terminate 皆經它 |
 | 產製 API 之暫存檔清理 | `src/wptCommon.mjs` 之 `rmTempFile`(R20),由各 API 之 finally 呼叫 | 不得 catch 主錯誤;失敗只留一行警告,不印 Error 物件、不拋 |
 | 產製 API 之錯誤物件(`WPT_` 碼) | `src/wptCommon.mjs` 之 `wptError`、`rejectWpt`(R19) | 不得 `Promise.reject('字串')`、`throw '字串'`;新增錯誤一律給 `WPT_` 碼 |
-| parfor 整批結束與 terminate | `src/parfor.mjs` 之 `finish` | 所有異常路徑皆經此 |
+| parfor 整批結束與 terminate | `src/parfor.mjs` 之 `succeed`、`fail`(決定結果)與其後之 `finally`(terminate 並等其結束) | 所有異常路徑皆經 `fail` |
 | outer/inner 模板 | `addOuterWebWorkerCode`/`addInnerWebWorkerCode` | 兩模板之同族註解須對稱處置 |
 | runin both 合併 | `src/rollupWorker.mjs` 之 mergeBoth | |
 | 宿主隔離之量測 | `test/tools/hostProbe.mjs` | 兩測試檔共用,勿另寫近似實作;子程序之啟動經 `test/tools/childRun.mjs` |
@@ -92,11 +95,12 @@
 | 宿主不得以 `--input-type=module` 啟動 | inner 以 `new Worker(code, { eval: true })` 執行,eval 字串預設以 CommonJS 解析,inner 依此設計使用 `require`(`src/rollupWorkerCore.mjs:73-79` 註解)。eval 字串之格式**與 package.json 之 type 無關,僅由 `--input-type` 決定**(2026-10-13 實測:cwd 在 `type:"module"` 目錄時 eval worker 內 `typeof require` 仍為 function;宿主帶 `--input-type=module` 時 worker 拋 `require is not defined in ES module scope`)。worker 預設繼承宿主 execArgv,故該啟動方式不支援(使用者 2026-10-13 裁示屬非設計之支援範圍) |
 | messageerror 整批 reject(R3 ⑤) | 無法得知失敗訊息屬哪個呼叫,持久與工廠模式同時進行中之其他呼叫一併 reject(可能其實已成功,含副作用者會被誤報失敗),其後到之回傳略過;序號法可精確歸屬但不實作(理由見 R3 ⑤) |
 | parfor 之 worker entry 未實作協定第 6 條 | job 於 worker 端反序列化失敗時整批懸置(主程序無從得知);實作者整批 fail-fast |
+| 專案路徑含 `$` 或單引號時,`rollupParfor` 之合併層無法載入內附檔 | 樣板以字串組成匯入路徑(排程第 1561 項;全庫 0 處呼叫 `rollupParfor`) |
 | 無法複製之事件內容改發 error 事件 | 原事件不送達;呼叫端未監聽 error 時(eventemitter3 不拋)該說明亦遺失 |
 | worker 內使用者程式碼註冊 `process.on('uncaughtException')`,或瀏覽器 `error` 事件呼叫 `preventDefault`(S50) | 錯誤不會使 worker 結束,外層收不到 error/exit,呼叫懸置(nodejs、真 Chromium 實測)。inner 依 R2 刻意不註冊吞噬型監聽,outer 無逾時;JSDoc 載明 |
 | 瀏覽器 worker 內以 `self.close()` 自行結束(S51) | 瀏覽器無 exit 事件,外層無從得知,呼叫懸置;nodejs 之 `process.exit` 則以 `worker exit, code[n]` reject(兩端不對稱);JSDoc 載明 |
 | evNames 只支援工廠(R12) | type object 不轉送事件(建置期 reject,JSDoc 載明);function ByInstance 無可監聽之回傳物件 |
-| rollupCode 之輸入暫存檔寫在 cwd(R14 殘餘) | `./temp-<id>-<name>.js`(`src/rollupCode.mjs:108-111`,供合併碼之相對路徑解析),finally 刪除;cwd 唯讀時 rollupCode、rollupWorker、rollupWorkerCore、rollupParfor 仍失敗;行程中止於其間則殘留 |
+| rollupCode 之輸入暫存檔寫在 cwd(R14 殘餘) | `./temp-<id>-<name>.js`(`src/rollupCode.mjs`,供合併碼之相對路徑解析),finally 刪除;cwd 唯讀時 rollupCode、rollupWorker、rollupWorkerCore、rollupParfor 仍失敗;行程中止於其間則殘留 |
 | rollupFile 恆讀 cwd 之 package.json | banner 用,回傳模式與 `bBanner:false` 亦讀;cwd 無 package.json 即 reject ENOENT(可選改為 bBanner 為真才讀,未做) |
 | 未壓縮產物不可重現(逐位元組) | rollupCode 之輸入暫存檔名含隨機 id,commonjs 外掛以檔名衍生變數名(`temp<隨機>`),bMinify false 之產物每次建置不同(修前即如此;壓縮後被 mangle 而相同) |
 | 以具名匯入取 CJS 模組不存在之匯出得 undefined(R16 外) | commonjs 互通無法靜態得知 CJS 之匯出;Node 原生 ESM 為 SyntaxError。建置不擋 |

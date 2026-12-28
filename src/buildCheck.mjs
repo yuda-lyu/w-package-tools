@@ -572,7 +572,8 @@ function isCwdOrAbove(fd) {
 //  重試: EBUSY、EPERM(Windows下被占用之資料夾)、ENOTEMPTY、ENOENT(並發清空同一資料夾時項目已被他方刪除); Node之fs.rmSync之maxRetries於Windows對EPERM不生效(v24.19.0實測), 故自寫迴圈; 等待以wsemi之delay同步模式(呼叫端cleanFolder為同步API)
 //  錯誤: 一律為帶WPT_CLEAN_FOLDER碼之Error(含種類判定失敗者), 訊息以已知之絕對路徑、code、syscall(wsemi回報之錯誤只留code, 無syscall)與嘗試次數組成, 不引用Node fs錯誤之message與path(Windows下路徑含非ASCII時為亂碼), cause為原錯誤(帳本R19④)
 //  比較: 根目錄、cwd與其上層之比較於win32不分大小寫(檔案系統不分大小寫, 如磁碟機代號c:與C:, 字串相等不等於同一目錄); 字串判為無關者另以isCwdOrAbove依檔案系統之識別比對, 識別取不到即拒絕
-//  w為清空所用之wsemi(只用fsCleanFolder, 測試以替身注入); 種類判定與等待固定用內附之wsemi, 不隨注入改變
+//  來源: opt.fpsSrc(選配)為本次建置之來源檔絕對路徑陣列, 任一位於fd之內(路徑字串, 或連結解開後之實際位置)即拒絕, 否則清空會刪掉來源; 實際位置取不到者無從證明, 亦拒絕(帳本R39)
+//  w為清空所用之wsemi(只用fsCleanFolder, 測試以替身注入); 種類判定、位置判定與等待固定用內附之wsemi, 不隨注入改變
 function cleanFolderStrict(w, fd, opt = {}) {
     let retries = opt.retries === undefined ? 10 : opt.retries
     let delay = opt.delay === undefined ? 300 : opt.delay
@@ -630,6 +631,15 @@ function cleanFolderStrict(w, fd, opt = {}) {
     }
     if (kind.success === 'link') {
         throw fail('target is a symbolic link or junction, not a folder')
+    }
+    for (let fp of opt.fpsSrc ?? []) {
+        let [realFd, realFp] = [wsemip.fsRealPath(abs), wsemip.fsRealPath(fp)]
+        if (realFd === null || realFp === null) {
+            throw fail(`the real location of it or source file[${fp}] can not be resolved`)
+        }
+        if (wsemip.isPathInside(abs, fp) || wsemip.isPathInside(realFd, realFp)) {
+            throw fail(`source file[${fp}] is inside it`)
+        }
     }
     let last = null
     let attempts = 0

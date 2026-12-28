@@ -1,11 +1,12 @@
 import fs from 'fs'
+import path from 'path'
 import vm from 'vm'
 import { fileURLToPath } from 'url'
 import _ from 'lodash-es'
 import EventEmitter from 'eventemitter3'
 import w from './wsemip.umd.js'
 import { rollupFileCore } from './rollupFile.mjs'
-import rollupCode from './rollupCode.mjs'
+import { rollupCodeAt } from './rollupCode.mjs'
 import { rejectWpt, wptError, isPathStr, msgOptPath, snapOpt } from './wptCommon.mjs'
 
 
@@ -904,6 +905,13 @@ export default ww
  * @param {Boolean} [opt.bLog=true] 輸入是否顯示預設log布林值，預設true
  */
 async function rollupWorkerCore(opt = {}) {
+    return rollupWorkerCoreAt(opt)
+}
+
+
+//rollupWorkerCoreAt, 內部用(非公開API): 同rollupWorkerCore, 另收internal: { cwd: 公開入口進入時之工作目錄, 未給為呼叫當下者 }(帳本R38), 供rollupWorker於await之後呼叫; 給cwd者之opt.fpSrc須為絕對路徑
+async function rollupWorkerCoreAt(opt, internal = {}) {
+    let cwd = internal.cwd ?? process.cwd()
     let rpOpt
 
     //snapOpt, opt之檢測與快照(帳本R33), 其後只用快照
@@ -983,6 +991,7 @@ async function rollupWorkerCore(opt = {}) {
     if (!w.fsIsFile(fpSrc)) {
         return rejectWpt('WPT_INVALID_FPSRC', 'invalid opt.fpSrc: must be an existing file')
     }
+    fpSrc = path.resolve(cwd, fpSrc)
 
     //fn
     let fn = w.getFileName(fpSrc)
@@ -997,6 +1006,9 @@ async function rollupWorkerCore(opt = {}) {
     let fpTar = _.get(opt, 'fpTar', null)
     if (!bReturnCode && !isPathStr(fpTar)) {
         return rejectWpt('WPT_INVALID_FPTAR', msgOptPath('fpTar'))
+    }
+    if (!bReturnCode) {
+        fpTar = path.resolve(cwd, fpTar)
     }
 
     //nameDistType
@@ -1101,8 +1113,7 @@ async function rollupWorkerCore(opt = {}) {
     rpOpt = {
         //不沿用設定
         // name, //打包成cjs不需要name
-        fn,
-        fdSrc: w.getPathParent(fpSrc),
+        fpSrc,
         // fdTar: '', //沒給代表回傳程式碼
         format: 'cjs', //rollupFile須使用format
         targets: targetsInner,
@@ -1134,7 +1145,7 @@ async function rollupWorkerCore(opt = {}) {
         ...rpOpt.external,
         ...external,
     ]
-    let rFile = await rollupFileCore(rpOpt, { workerInner: runin }) //inner之建置期檢查(import.meta.url、瀏覽器inner之外部引用與require)於rollupFileCore內以RollupError拋出(帳本R16③、R17③)
+    let rFile = await rollupFileCore(rpOpt, { workerInner: runin, cwd }) //inner之建置期檢查(import.meta.url、瀏覽器inner之外部引用與require)於rollupFileCore內以RollupError拋出(帳本R16③、R17③)
     let codeTransOri = rFile.code
     // fs.writeFileSync(`./z-1-node[${runin}]-1-codeTransOri.js`, codeTransOri, 'utf8')
 
@@ -1174,6 +1185,8 @@ async function rollupWorkerCore(opt = {}) {
         runin,
         bNodePolyfill: false, //outer不需使用node polyfill
         bMinify,
+        keepFnames,
+        mangleReserved,
         mainFields: null, //outer不需使用mainFields
         globals: {},
         external: [],
@@ -1195,7 +1208,7 @@ async function rollupWorkerCore(opt = {}) {
         ...rpOpt.external,
         ...external,
     ]
-    let codeRes = await rollupCode(codeMerge, rpOpt)
+    let codeRes = await rollupCodeAt(codeMerge, rpOpt, { cwd })
     // fs.writeFileSync(`./z-1-node[${runin}]-5-codeRes.js`, codeRes, 'utf8')
 
     if (bReturnCode) {
@@ -1213,4 +1226,5 @@ async function rollupWorkerCore(opt = {}) {
 }
 
 
+export { rollupWorkerCoreAt }
 export default rollupWorkerCore

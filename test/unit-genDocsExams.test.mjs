@@ -3,6 +3,7 @@ import path from 'path'
 import assert from 'assert'
 import { spawnSync } from 'child_process'
 import genDocsExams from '../src/genDocsExams.mjs'
+import w from '../src/wsemip.umd.js'
 
 
 //規則帳本R21: genDocsExams, 範例頁自給自足(不依賴npm之CDN); 以暫存夾內之假套件驗證, 不碰任何真實專案
@@ -1076,6 +1077,122 @@ describe('genDocsExams: 範例頁自給自足(規則帳本R21)', function() {
                 assertErr(throwsOf(() => genDocsExams(O(dir, extra))), 'WPT_DOCS_PATH_OVERLAP', /must not be inside source folder/)
                 assert.strict.deepStrictEqual(snap(dir), before, `${JSON.stringify(extra)}不得有寫入`)
             }
+        })
+
+        //withLinks: 建立連結(junction)後執行, 結束必拆; links為{ 連結相對路徑: 目標相對路徑 }
+        let withLinks = (dir, links, fn) => {
+            let made = []
+            try {
+                for (let [lk, tgt] of Object.entries(links)) {
+                    fs.mkdirSync(path.dirname(path.join(dir, lk)), { recursive: true })
+                    fs.symlinkSync(path.join(dir, tgt), path.join(dir, lk), 'junction')
+                    made.push(path.join(dir, lk))
+                }
+                return fn()
+            }
+            finally {
+                for (let lk of made) {
+                    fs.unlinkSync(lk) //只移除連結
+                }
+            }
+        }
+
+        it('來源資料夾位於目標資料夾之內(含files指定者、files內之檔位於目標之內): WPT_DOCS_PATH_OVERLAP, 來源檔不被原地改寫', function() {
+            let web = page(script('../dist/a.js'), script(WSEMI_CDN))
+            let cases = [
+                [{ fdSrc: 'docs/examples/src' }, 'docs/examples/src/a.html'],
+                [{ fdSrc: 'docs/examples/src', bInplace: false }, 'docs/examples/src/a.html'],
+                [{ fdSrc: 'docs/examples/src', files: ['a.html'] }, 'docs/examples/src/a.html'],
+                [{ fdSrc: 'docs/examples', files: ['a.html'] }, 'docs/examples/a.html'],
+                [{ fdSrc: '.', files: ['docs/examples/a.html'] }, 'docs/examples/a.html'],
+                [{ fdTar: '.', fdSrc: 'examples' }, 'examples/a.html'],
+                [{ fdSrc: '', fdTar: '.' }, 'dist/a.html'], //本套件之dist位於目標之內
+            ]
+            for (let [o, rel] of cases) {
+                let dir = mkCase({ [rel]: web, 'dist/a.js': 'x' })
+                let before = snap(dir)
+                let extra = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, k.startsWith('fd') && v !== '' ? path.join(dir, v) : v]))
+                let re = o.fdSrc === '.' ? /^source file\[.+\] must not be inside opt\.fdTar\[/ : /^source folder\[.+\] must not be inside opt\.fdTar\[/ //只有逐檔檢查才擋下者指出是檔案
+                assertErr(throwsOf(() => genDocsExams(O(dir, extra))), 'WPT_DOCS_PATH_OVERLAP', re)
+                assert.strict.deepStrictEqual(snap(dir), before, `${JSON.stringify(o)}不得有寫入`)
+            }
+        })
+
+        it('重疊以連結解開後之實際位置判定: 目標經連結位於來源或dist之內、來源經連結位於目標之內, 皆拒且不寫入', function() {
+            let web = page(script(WSEMI_CDN))
+            let cases = [
+                [{ docs: 'dist' }, {}, /must not be inside source folder/],
+                [{ docs: 'examples' }, {}, /must not be inside source folder/],
+                [{ lnkSrc: 'docs/examples/sub' }, { fdSrc: 'lnkSrc' }, /must not be inside opt\.fdTar/],
+                [{ lnkSrc: 'docs/examples/sub' }, { fdSrc: 'lnkSrc', files: ['a.html'] }, /must not be inside opt\.fdTar/],
+                [{ lnkDist: 'docs/examples/sub' }, { fdDist: 'lnkDist' }, /must not be inside opt\.fdTar/],
+                //路徑字串在內而連結指到別處者亦拒: 連結移除或改指後即為重疊
+                [{ 'docs/examples/lnk': 'other' }, { fdSrc: 'docs/examples/lnk' }, /must not be inside opt\.fdTar/],
+                [{ 'examples/out': 'other' }, { fdTar: 'examples/out' }, /must not be inside source folder/],
+            ]
+            for (let [links, o, re] of cases) {
+                let files = { 'examples/a.html': web, 'dist/a.html': web, 'other/a.html': web }
+                if (!links.docs) {
+                    files['docs/examples/sub/a.html'] = web
+                }
+                let dir = mkCase(files)
+                let before = snap(dir)
+                withLinks(dir, links, () => {
+                    let extra = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, k.startsWith('fd') ? path.join(dir, v) : v]))
+                    assertErr(throwsOf(() => genDocsExams(O(dir, extra))), 'WPT_DOCS_PATH_OVERLAP', re)
+                })
+                assert.strict.deepStrictEqual(snap(dir), before, `${JSON.stringify([links, o])}不得有寫入`)
+            }
+        })
+
+        it('目標內之子資料夾為連結: 不經連結寫到目標之外, 拒絕且先於任何寫入', function() {
+            let dir = mkCase({ 'examples/a.html': page(script(WSEMI_CDN)), 'examples/sub/b.html': page(script(WSEMI_CDN)), 'dist/a.js': 'x', 'docs/examples/keep.txt': 'k' })
+            let before = snap(dir)
+            withLinks(dir, { 'docs/examples/sub': 'examples/sub' }, () => {
+                let r = throwsOf(() => genDocsExams(O(dir)))
+                assertErr(r, 'WPT_DOCS_PATH_OVERLAP')
+                let fdOut = path.join(dir, 'docs', 'examples')
+                assert.strict.equal(r.e.message, `output file[${path.join(fdOut, 'sub', 'b.html')}] is redirected by a link to outside opt.fdTar[${fdOut}]`)
+            })
+            assert.strict.deepStrictEqual(snap(dir), before)
+        })
+
+        it('目標、來源夾、files內之檔或輸出檔之實際位置取不到(wsemi之fsRealPath回null): 無從證明不重疊即拒(WPT_DOCS_PATH_OVERLAP), 不寫入', function() {
+            let dir = mkCase({ 'examples/a.html': 'x', 'dist/a.js': 'x' })
+            let before = snap(dir)
+            let real = w.fsRealPath
+            for (let [bad, files] of [['docs/examples', null], ['dist', null], ['examples', null], ['examples/a.html', ['a.html']], ['docs/examples/a.html', null]]) {
+                w.fsRealPath = (p, ...rest) => (p === path.join(dir, bad) ? null : real(p, ...rest))
+                let r
+                try {
+                    r = throwsOf(() => genDocsExams(O(dir, { files })))
+                }
+                finally {
+                    w.fsRealPath = real
+                }
+                assertErr(r, 'WPT_DOCS_PATH_OVERLAP', /^can not check overlap of opt\.fdTar\[.+\] and its sources: the real location of \[.+\] can not be resolved$/)
+                assert.strict.ok(r.e.message.includes(`the real location of [${path.join(dir, bad)}]`), r.e.message)
+                assert.strict.deepStrictEqual(snap(dir), before, bad)
+            }
+        })
+
+        it('files內之檔其路徑任一段為連結: 略過並列入warnings, 不複製; 其餘照常', function() {
+            let dir = mkCase({ 'examples/a.html': 'A', 'examples/in/c.html': 'C', 'outside/x.html': 'X', 'outside/deep/y.html': 'Y', 'dist/a.js': 'x' })
+            withLinks(dir, { 'examples/lnk': 'outside', 'examples/in/lnk2': 'examples' }, () => {
+                let r = genDocsExams(O(dir, { files: ['a.html', 'lnk/x.html', 'in/c.html', 'lnk/deep/y.html', 'in/lnk2/a.html', 'lnk/none.html'] }))
+                assert.strict.deepStrictEqual(r.examples, ['a.html', 'in/c.html'])
+                assert.strict.deepStrictEqual(r.warnings, ['lnk/x.html', 'lnk/deep/y.html', 'in/lnk2/a.html', 'lnk/none.html'].map((s) => `symbolic link or junction[${path.join(dir, 'examples', s)}] was skipped`))
+            })
+            assert.strict.deepStrictEqual(Object.keys(snap(path.join(dir, 'docs'))), ['examples/a.html', 'examples/in/c.html'])
+        })
+
+        it('fdSrc、fdTar本身為連結而不重疊者照常(連結不跟進只針對其內之項目)', function() {
+            let dir = mkCase({ 'real/a.html': 'A', 'real/b.html': 'B', 'realDocs/keep.txt': 'k', 'dist/a.js': 'x' })
+            withLinks(dir, { examples: 'real', docs: 'realDocs' }, () => {
+                assert.strict.deepStrictEqual(genDocsExams(O(dir)).examples, ['a.html', 'b.html'])
+                assert.strict.deepStrictEqual(genDocsExams(O(dir, { files: ['b.html'] })).examples, ['b.html'])
+            })
+            assert.strict.deepStrictEqual(Object.keys(snap(path.join(dir, 'realDocs'))).sort(), ['examples/a.html', 'examples/b.html', 'keep.txt'])
         })
 
         it('fdTarDist不是寫入目標(dist由genDocsDist複製): 位於dist之內不報重疊(僅用於計算引用之相對路徑), dist內容不被更動', function() {

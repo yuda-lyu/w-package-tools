@@ -3,7 +3,9 @@ import fs from 'fs'
 import assert from 'assert'
 import vm from 'vm'
 import { createRequire } from 'module'
+import { parseAst } from 'rollup/parseAst'
 import childRun from './tools/childRun.mjs'
+import rollupNodePolyfills from '../src/rollupNodePolyfills.mjs'
 
 
 //帳本R30: 建置產物(含.map)不含建置機之完整路徑, 且同一原始碼於不同資料夾建置之產物逐位元組相同
@@ -508,6 +510,34 @@ describe('unit-buildPath', function() {
         assert.strict.deepStrictEqual(req(path.join(fdA, 'dist', 'poly/use.umd.js')), ['/node_modules/pkg-dirname', '/node_modules/pkg-dirname'])
         let map = JSON.parse(read('poly/use.umd.js.map'))
         assert.strict.deepStrictEqual(map.sources, ['../../node_modules/pkg-dirname/index.js']) //虛擬模組(隨機id)不入sources
+    })
+
+    it('rollupNodePolyfills直接取用: 未給cwd者以工作目錄起算, 有給者以所給者起算', function() {
+        let importer = path.resolve('./a/b/c.js')
+        let ids = [rollupNodePolyfills(), rollupNodePolyfills(path.resolve('./a'))].map((p) => p.resolveId('\0node-polyfills:dirname', importer).id)
+        assert.strict.deepStrictEqual(ids, ['\0wpt-node-polyfills-dir:a/b', '\0wpt-node-polyfills-dir:b'])
+    })
+
+    it('rollupNodePolyfills之注入範圍為所給cwd下node_modules內之.js, 與資料夾名稱之字元無關', function() {
+        //規格: 帳本R38, 範圍以所給cwd起算, 不看目前工作目錄; 帳本R30, 同一原始碼於不同資料夾建置之產物相同(括號、大括號於glob樣式內另有意義)
+        let ctx = {
+            parse: parseAst,
+            warn: () => {},
+        }
+        for (let name of ['pj', 'pj (x86)', 'pj{a,b}']) {
+            let cwd = path.join(fdTmp, name) //不須實際存在
+            let plugin = rollupNodePolyfills(cwd)
+            let isInjected = (...ps) => {
+                let r = plugin.transform.call(ctx, 'module.exports = __dirname', path.join(cwd, ...ps))
+                return r !== null && r.code.includes('node-polyfills:dirname')
+            }
+            assert.strictEqual(isInjected('node_modules', 'a', 'index.js'), true, name)
+            assert.strictEqual(isInjected('node_modules', '.pnpm', 'a', 'node_modules', 'a', 'lib', 'x.js'), true, name)
+            assert.strictEqual(isInjected('node_modules', 'a', 'index.mjs'), false, name) //非.js
+            assert.strictEqual(isInjected('src', 'a.js'), false, name) //專案自己之原始碼
+            assert.strictEqual(isInjected('node_modules2', 'a.js'), false, name)
+            assert.strictEqual(isInjected('..', 'node_modules', 'a', 'index.js'), false, name) //cwd之外
+        }
     })
 
     it('.map之sources維持相對路徑', function() {

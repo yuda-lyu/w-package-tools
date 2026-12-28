@@ -41,8 +41,8 @@ A tool for build packages.
 | rollupCode | codeSrc, opt, opt.name, [opt.formatIn], [opt.formatOut], [opt.targets], [opt.runin], [opt.bNodePolyfill], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.replace], [opt.bLog] | 使用rollup轉譯程式碼 |
 | rollupFile | opt, opt.fn, [opt.fdSrc], [opt.fdTar], [opt.nameDistType], [opt.hookNameDist], [opt.format], [opt.targets], [opt.ext], [opt.bSourcemap], [opt.bBanner], [opt.runin], [opt.bResolveExtPath], [opt.bNodePolyfill], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.replace], [opt.bLog] | 使用rollup轉譯檔案 |
 | rollupFiles | opt, opt.fns, [opt.fdSrc], [opt.fdTar], [opt.nameDistType], [opt.hookNameDist], [opt.format], [opt.targets], [opt.ext], [opt.bSourcemap], [opt.bBanner], [opt.runin], [opt.bNodePolyfill], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.replace], [opt.bLog] | 使用rollup轉譯檔案 |
-| rollupNodePolyfills |  | 以rollup-plugin-node-polyfills提供node內建模組之瀏覽器端實作, 產物不含建置機之路徑 |
-| rollupParfor | opt, opt.name, [opt.type], opt.funNames, [opt.evNames], opt.fpSrc, opt.fpTar, [opt.nameDistType], [opt.hookNameDist], [opt.formatOut], [opt.targets], [opt.runin], [opt.bNodePolyfill], [opt.execFunctionByInstance], [opt.execObjectFunsByInstance], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.bLog] | 使用rollup轉譯外部指定的核心分析程式碼檔案，並封裝至前端web worker與後端worker內 |
+| rollupNodePolyfills | [cwd] | 以rollup-plugin-node-polyfills提供node內建模組之瀏覽器端實作, 產物不含建置機之路徑 |
+| rollupParfor | opt, opt.name, [opt.type], [opt.evNames], opt.fpSrc, opt.fpTar, [opt.formatOut], [opt.targets], [opt.runin], [opt.bNodePolyfill], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.bLog] | 使用rollup轉譯外部指定的核心分析程式碼檔案，並封裝至前端web worker與後端worker內 |
 | rollupVue |  | 以rollup-plugin-vue轉譯vue2單檔元件之rollup外掛, 產物不含建置機之路徑且與建置資料夾無關 |
 | rollupVueToHtml | [src], [tar], [opt], [opt.htmlLang], [opt.title], [opt.head], [opt.newVue], [opt.globals], [opt.external], [opt.bInline], [opt.fpVue] | 使用rollup轉譯Vue檔案並產生瀏覽用的html檔 |
 | rollupWorker | opt, opt.name, [opt.type], opt.funNames, [opt.evNames], opt.fpSrc, opt.fpTar, [opt.nameDistType], [opt.hookNameDist], [opt.formatOut], [opt.targets], [opt.runin], [opt.bNodePolyfill], [opt.execFunctionByInstance], [opt.execObjectFunsByInstance], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.bLog] | 使用rollup轉譯檔案，並封裝至前端web worker與後端worker內 |
@@ -60,7 +60,7 @@ A tool for build packages.
 npm i w-package-tools
 
 import rollupCode from 'w-package-tools/src/rollupCode.mjs'
-rollupCode({...})
+rollupCode(codeSrc, {...}) //codeSrc: source code string
 
 import rollupWorker from 'w-package-tools/src/rollupWorker.mjs'
 rollupWorker({...})
@@ -162,6 +162,22 @@ Add one line to `plugins` in `.jsdoc`:
 Measured with 560 links on a page of 3.6 million characters: 4.2 GB without the plugin, 0.8 GB with it.
 
 ## Breaking changes
+
+### Inputs are checked before a folder is emptied, and failures of parfor (versions later than 1.1.45)
+- `rollupFiles`: `fns` must be a non-empty string, or a non-empty array of non-empty strings, otherwise it rejects with `WPT_INVALID_FNS`. Every source file must exist (`WPT_INVALID_FDSRC`, `WPT_INVALID_FPSRC`), and none of them may be inside `fdTar` (`WPT_CLEAN_FOLDER`). All of this is checked before `fdTar` is emptied. Before, `fdTar` was emptied first, and an empty array emptied it and resolved to `[]`. If your list of files can be empty, check it before the call.
+- `rollupVueToHtml`: `src` must not be inside the folder of `tar`, because that folder is emptied (`WPT_CLEAN_FOLDER`; not checked with `bInline: true`, which does not empty it).
+- `rollupVueToHtml`: only the last extension of `tar` is removed. `my.app.html` now gives `my.app.html` and `my.app.umd.js` (before, `my.html` and `my.umd.js`), so change the links to these pages. Names that are not a JavaScript identifier, such as `my-app.html`, now give a page that works.
+- `rollupFile`: `fdTar` is created only after the input file is found, so a wrong input leaves no empty folder.
+- `genDocsExams`: it throws `WPT_DOCS_PATH_OVERLAP` also when `fdDist`, `fdSrc` or a file of `files` is inside `fdTar` (before, these source files were rewritten in place), when a folder inside `fdTar` is a link to a place outside it, and when the real location of a path can not be resolved. Links are resolved before the comparison. Put the sources outside `fdTar`. As before, `fdTar` can be inside `fdSrc` when `files` is given.
+- `genDocsExams`: an entry of `files` that is a link, or is reached through a link inside `fdSrc`, is skipped with a warning, the same as without `files`. Before, it was copied. List the real path instead.
+- `parfor`: `cb` can be an `async` function. A job is done when its `cb` is done, and the worker gets its next job after that. When `cb` returns a rejected promise, `parfor` rejects with that error. Before, the promise was ignored: `parfor` resolved, and the process was stopped by an unhandled rejection. If your `cb` returns a promise that must not be waited for, do not return it, and handle its errors.
+- `parfor`: it settles after all workers have ended, also when it rejects. A worker that sends anything other than an object with `k`, the index of a job, makes it reject with `WPT_PARFOR_MESSAGE`. In `results`, a failed job is `undefined` instead of an empty slot, so `map` and `forEach` visit it.
+- `rollupWorkerCore` and `rollupWorker`: `keepFnames` and `mangleReserved` now apply to the whole output. Before, the layer around the worker ignored them. The output is the same when neither is given.
+- `rollupCode`: characters of `name` that can not be part of a file name no longer make the call fail, and a `formatIn` that is not made of letters and digits is treated as not given.
+- Build functions fix the working directory, relative paths, arrays and objects of the options when they are called. A later `process.chdir()`, or a later change of an array that was passed in, does not affect the running build.
+- `bNodePolyfill`: `process`, `Buffer`, `global`, `__dirname` and `__filename` of bundled dependencies are now also filled in when the path of the folder the build runs in has parentheses or braces, such as `/work (2)/app`. Before, they were left as they were.
+- `getReadme`: `lines` is split at LF as well as CRLF. Before, a file with LF gave one single line.
+- The documentation of `rollupParfor` listed options that it never used: `type: 'object'`, `funNames`, `nameDistType`, `hookNameDist`, `execFunctionByInstance` and `execObjectFunsByInstance`. They are removed from the documentation. The behaviour is the same: `type` other than `'function'` is refused with `WPT_INVALID_TYPE`.
 
 ### Bundled lodash and binary data (versions later than 1.1.43)
 - This is about `lodash-es` inside the `umd` and `cjs` output of every build function, when the output is loaded by Node.js. `lodash-es` looks for `exports` to find out whether it is a CommonJS module. In the bundle it saw the `exports` of the output file and behaved differently from the same code run as source.

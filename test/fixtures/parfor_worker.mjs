@@ -33,6 +33,16 @@ parentPort.on('message', (m) => {
         }, 0)
         return
     }
+    if (job && Array.isArray(job.raw)) {
+        parentPort.postMessage(job.raw[0]) //測試「非協定之訊息」用: 原樣送出
+        return
+    }
+    if (job && job.busy > 0) {
+        let end = Date.now() + job.busy //測試「落定時全部 worker 已結束」用: 同步占用一段時間
+        while (Date.now() < end) {
+            Math.sqrt(end)
+        }
+    }
     try {
         let r = core(job)
         parentPort.postMessage({ k, r })

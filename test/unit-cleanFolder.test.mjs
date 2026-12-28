@@ -271,6 +271,45 @@ process.stdout.write(JSON.stringify(r))`
         }
     })
 
+    it('cleanFolderStrict之fpsSrc(規則帳本R39): 來源之路徑字串在目標之內(其間為連結者亦同)、或任一方之實際位置取不到即拒, 訊息指出是哪一個來源檔, 不呼叫清空; 不在其內者照常', function() {
+        let fd = path.resolve(fdTmp, 'src-in', 'out')
+        let fdOther = path.resolve(fdTmp, 'src-in', 'other')
+        for (let d of [fd, fdOther]) {
+            fs.mkdirSync(d, { recursive: true })
+        }
+        fs.writeFileSync(path.join(fdOther, 'a.mjs'), 'a')
+        fs.symlinkSync(fdOther, path.join(fd, 'lnk'), 'junction')
+        let ncall = 0
+        let ws = {
+            fsCleanFolder: () => {
+                ncall++
+                return { success: 'ok' }
+            },
+        }
+        let realOri = w.fsRealPath
+        let run = (fps, bad = null) => {
+            ncall = 0
+            w.fsRealPath = (p) => (p === bad ? null : realOri(p))
+            try {
+                let r = throwsOf(() => bc.cleanFolderStrict(ws, fd, { fpsSrc: fps }))
+                return [r.thrown && r.e.code, r.thrown && r.e.message, ncall]
+            }
+            finally {
+                w.fsRealPath = realOri
+            }
+        }
+        let fpOut = path.join(fdOther, 'a.mjs')
+        let fpLnk = path.join(fd, 'lnk', 'a.mjs')
+        let msg = (s) => `can not clean folder[${fd}]: ${s}`
+        assert.strict.deepStrictEqual(run([fpOut]), [false, false, 1])
+        assert.strict.deepStrictEqual(run([fpOut, fpLnk]), ['WPT_CLEAN_FOLDER', msg(`source file[${fpLnk}] is inside it`), 0])
+        for (let bad of [fd, fpOut]) {
+            assert.strict.deepStrictEqual(run([fpOut], bad), ['WPT_CLEAN_FOLDER', msg(`the real location of it or source file[${fpOut}] can not be resolved`), 0], bad)
+        }
+        fs.unlinkSync(path.join(fd, 'lnk'))
+        assert.strict.ok(fs.existsSync(fpOut))
+    })
+
     it('cleanFolder: 多個程序並發清空同一資料夾皆成功(項目已被他方刪除之ENOENT以重試吸收)', async function() {
         this.timeout(120000)
         let fd = path.resolve(fdTmp, 'c-concurrent')
