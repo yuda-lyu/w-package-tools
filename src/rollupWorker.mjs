@@ -288,7 +288,7 @@ async function rollupWorker(opt = {}) {
                 ...external,
             ],
             bLog: false,
-        }, { cwd })
+        }, { cwd, bExternalBare: true }) //本層之檔案引用皆為上方寫出之暫存檔, 不得被external之RegExp比中(比中者成為外部引用, 而暫存檔於建置後即刪除, 帳本R41)
 
         //writeFileSync
         fs.writeFileSync(fpTar, codeRes, 'utf8')

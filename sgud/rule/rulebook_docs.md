@@ -33,9 +33,10 @@
   ②站台上之 `dist/` 即 `-d` 資料夾內之 `dist/`(R24 `genDocsDist` 之產物,含 `.map`),與 `-d` 內其他檔一併原樣部署。
   ③**不改既有參數與行為**:`-d <dir>`(預設 `docs`)、未知參數忽略、`-d` 不存在或為空即 `exit 1` 且不部署、`git clone --depth 1`→`git rm -rf .`→複製→push 之流程、`.nojekyll`、無變更不 commit、失敗清理暫存夾與 `exit 1`。
   ④git 一律以 `execFileSync('git', [引數…])` 執行,不經命令直譯器(晚於 1.1.46):專案路徑與遠端網址可含空白、`$`、`%`、`&`、引號;網址之前置 `--`,以 `-` 起首者不被當成選項。
+  ⑤遠端有無 `gh-pages` 分支以 `git ls-remote --exit-code --heads -- <網址> refs/heads/gh-pages` 之離開碼判定(晚於 1.1.47,函數 `remoteHasBranch`):0 為有,複製後部署;2 為連得上而沒有,才另建無歷史之分支;其餘為連不上、無權限或不是倉庫,印「無法連到遠端,未部署」並以 `exit 1` 結束.分支存在而複製失敗者亦 `exit 1`,不另建.不以 `git clone` 之成敗判定:網路中斷會被當成沒有分支.分支須給完整參照名:只給 `gh-pages` 者依路徑尾段比對,會比中 `x/gh-pages`.
 - **站點全集與判準**:`bin/gh-pages.mjs` 內無 `execSync`(`git grep -n "execSync" -- src bin toolg` 為 0 處)、`planProjDist`、`provideProjDist`、`--no-dist`、`--dist-map`(0 處,見頂部盤點表);部署內容＝`-d` 資料夾內容＋`.nojekyll`。
 - **已知限制**:`-d .`(專案根)因暫存夾位於專案內而無窮遞迴,為修改前即有之限制,未處理;`copyRecursive` 以 `statSync` 複製 `-d` 內容,`-d` 內之連結會被跟進(修改前即有,本輪未動)。
-- **測試**:`test/unit-ghPagesDeploy.test.mjs`(路徑與網址含空白、`$`、`%`、`&`、引號、反引號者照常部署,含雙引號或以 `-` 起首之網址原樣交給 git 2 案;假專案為暫存夾內之本機 git 倉庫,origin 指向同夾內之本機 bare 倉庫,測試先斷言 origin 在暫存夾內;子行程實跑 bin,以 `git ls-tree`/`git show` 驗遠端 `gh-pages` 分支內容與位元;套件宣告、`docs/dist/`〔含子資料夾、二進位、`.map`〕原樣部署、專案根有 `./dist/` 而 `-d` 內無 `dist/` 時不提供、`-d` 內有 `dist/` 時不被專案根覆蓋且無衝突警告、已移除參數被忽略、`-d` 語意不變、`-d` 不存在或為空、`-d` 為 dist、再次部署與無變更、origin 失效)。對修前〔HEAD 之 bin〕跑同一測試檔:4 紅 6 綠(紅者為「不提供專案根 dist」之 4 案;綠者為行為本不變之案例)。
+- **測試**:`test/unit-ghPagesDeploy.test.mjs`(⑤之四案:分支存在、不存在、遠端不存在、分支存在而複製失敗,各斷言離開碼、遠端分支之提交數、暫存夾已清除;路徑與網址含空白、`$`、`%`、`&`、引號、反引號者照常部署,含雙引號或以 `-` 起首之網址原樣交給 git 2 案;假專案為暫存夾內之本機 git 倉庫,origin 指向同夾內之本機 bare 倉庫,測試先斷言 origin 在暫存夾內;子行程實跑 bin,以 `git ls-tree`/`git show` 驗遠端 `gh-pages` 分支內容與位元;套件宣告、`docs/dist/`〔含子資料夾、二進位、`.map`〕原樣部署、專案根有 `./dist/` 而 `-d` 內無 `dist/` 時不提供、`-d` 內有 `dist/` 時不被專案根覆蓋且無衝突警告、已移除參數被忽略、`-d` 語意不變、`-d` 不存在或為空、`-d` 為 dist、再次部署與無變更、origin 失效)。對修前〔HEAD 之 bin〕跑同一測試檔:4 紅 6 綠(紅者為「不提供專案根 dist」之 4 案;綠者為行為本不變之案例)。
 
 ### R24 複製 dist 至 docs/dist:genDocsDist
 
@@ -104,7 +105,7 @@
 
 (2026-12-22 新增,使用者裁示。)
 
-- **規則**:`parseVueCode` 只取 `tmp`、`data`、`mounted`、`computed`、`methods` 五段;`extractHtml` 只寫出 `opt.fpHtml` 一個檔。範例組件之 `data` 不放 `'actions'`,套件不設 `test-action/`。`tmp` 取最外層 `<template>` 區塊(內層可另有 `<template>`),以 `vue-eslint-parser` 取其範圍(`parser: false`,不解析 `<script>`),不以字樣比對:`<script>`、`<style>`、註解內之 `</template>` 字樣不影響;沒有該區塊、帶屬性或沒有結尾標籤者拋 `WPT_NO_TEMPLATE`(晚於 1.1.46)。
+- **規則**:`parseVueCode` 只取 `tmp`、`data`、`mounted`、`computed`、`methods` 五段;`extractHtml` 只寫出 `opt.fpHtml` 一個檔。範例組件之 `data` 不放 `'actions'`,套件不設 `test-action/`。`tmp` 取最外層 `<template>` 區塊(內層可另有 `<template>`),以 `vue-eslint-parser` 取其範圍(`parser: false`,不解析 `<script>`),不以字樣比對:`<script>`、`<style>`、註解內之 `</template>` 字樣不影響;起始標籤須恰為 `<template>`(帶屬性、`<template >` 皆不收),沒有該區塊或沒有結尾標籤者拋 `WPT_NO_TEMPLATE`(晚於 1.1.46)。
 - **理由**:`actions` 原為預先登載 e2e 動作供日後自動執行之用,從無程式讀取;e2e 現由各套件 `./test` 之 `e2e-*.test.mjs` 直接撰寫。
 - **站點**:`src/parseVueCode.mjs`、`src/extractHtml.mjs`(已套);使用端為 14 個 vue2 套件之 `toolg/gExtractHtml.mjs`(同批移除)。
 - **盤點指令**:見頂部表 R31。

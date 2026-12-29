@@ -83,15 +83,33 @@ function copyRecursive(src, dst) {
     }
 }
 
-//主流程整段包 try/finally: 任何一步(clone/copy/add/commit/push)失敗都不能跳過 finally 的清理,
+//遠端是否有該分支: 依 git ls-remote --exit-code 之離開碼, 0 為有, 2 為連得上而沒有, 其餘(連不上、無權限、不是倉庫)拋錯.
+//不以 clone 之成敗判定: 網路中斷亦使 clone 失敗, 當成沒有分支即另建無歷史之分支, 其後 push 被拒才失敗而訊息指向別處.
+//分支給完整參照名: 只給 gh-pages 者依路徑尾段比對, 會比中 x/gh-pages.
+function remoteHasBranch(url, branch) {
+    try {
+        run(['ls-remote', '--exit-code', '--heads', '--', url, `refs/heads/${branch}`], { stdio: ['inherit', 'ignore', 'inherit'] })
+        return true
+    }
+    catch (e) {
+        if (e.status === 2) return false
+        throw new Error(`無法連到遠端,未部署 (git ls-remote 離開碼 ${e.status ?? e.code})`)
+    }
+}
+
+//主流程整段包 try/finally: 任何一步(ls-remote/clone/copy/add/commit/push)失敗都不能跳過 finally 的清理,
 //否則 tmpAbs 會變孤兒資料夾遺留在專案根目錄.
 try {
-    let branchExists = true
-    try {
-        run(['clone', '--branch', BRANCH, '--single-branch', '--depth', '1', '--', remoteUrl, tmpAbs]) //--之後皆為引數, 以-起首之網址不被當成選項
+    let branchExists = remoteHasBranch(remoteUrl, BRANCH)
+    if (branchExists) {
+        try {
+            run(['clone', '--branch', BRANCH, '--single-branch', '--depth', '1', '--', remoteUrl, tmpAbs]) //--之後皆為引數, 以-起首之網址不被當成選項
+        }
+        catch (e) {
+            throw new Error(`遠端已有 ${BRANCH} 分支而複製失敗,未部署 (git clone 離開碼 ${e.status ?? e.code})`)
+        }
     }
-    catch {
-        branchExists = false
+    else {
         console.log(`[gh-pages] ${BRANCH} branch 不存在於 remote, 改為 init orphan`)
         safeRm(tmpAbs)
         mkdirSync(tmpAbs, { recursive: true })

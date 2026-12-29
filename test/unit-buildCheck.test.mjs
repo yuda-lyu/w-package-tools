@@ -3,6 +3,7 @@ import fs from 'fs'
 import assert from 'assert'
 import { createRequire } from 'module'
 import { pathToFileURL } from 'url'
+import * as acorn from 'acorn'
 import { rollup } from 'rollup'
 import { genBuildCheck } from '../src/buildCheck.mjs'
 import rollupFile from '../src/rollupFile.mjs'
@@ -464,6 +465,71 @@ describe('import.meta類: 墊片不被劫持、url以外屬性與worker inner使
         assert.strict.deepStrictEqual(r3.state, 'reject')
         let r4 = await gen('localLet', (code) => code.replace(/\blet __filename\b/, 'let __fnLocal').replace(/\+\s*__filename\b/, '+ __fnLocal'))
         assert.strict.deepStrictEqual(r4.state, 'resolve', r4.e && msgOf(r4.e))
+    })
+
+    it('genBuildCheck: 判定與語法樹之存放形式無關(欄位為自有鍵、或在原型上而只有start與end為自有鍵; 帶可列舉之parent者不重複走訪)', function() {
+        //rollup 4之info.ast為一般物件, rollup 5者為延遲建立之節點(欄位在原型上); 以不經rollup之語法樹直接驗, 使此條不隨所裝之rollup版本而失去鑑別力
+        let lazy = (node, parent = null) => {
+            let proto = {}
+            let o = Object.create(proto)
+            let conv = (v) => {
+                if (Array.isArray(v)) {
+                    return v.map(conv)
+                }
+                return v && typeof v.type === 'string' ? lazy(v, o) : v
+            }
+            for (let k of Object.keys(node)) {
+                if (k === 'start' || k === 'end') {
+                    o[k] = node[k]
+                    continue
+                }
+                let v = conv(node[k])
+                Object.defineProperty(proto, k, { enumerable: true, get: () => v })
+            }
+            Object.defineProperty(proto, 'parent', { enumerable: true, get: () => parent })
+            return o
+        }
+        let stubId = '\0commonjs-dynamic-modules'
+        let imp = `import { commonjsRequire } from ${JSON.stringify(stubId)}\n`
+        //check: 回傳錯誤碼或警告碼, 皆無則為'ok'; 語法樹經moduleParsed與getModuleInfo給入(同rollup)
+        let check = (ast, { optional = false, stub = false, prop = null }) => {
+            let bc = genBuildCheck({ external: [], runin: 'nodejs' })
+            let codes = []
+            let ctx = {
+                getModuleInfo: () => ({ ast }),
+                warn: (e) => codes.push(e.code),
+                error: (e) => {
+                    throw Object.assign(new Error(e.message), { code: e.code })
+                },
+            }
+            if (optional) {
+                bc.onwarn({ code: 'UNRESOLVED_IMPORT', exporter: 'zz9', id: 'm' }, () => {})
+            }
+            bc.plugin.moduleParsed.call(ctx, { id: 'm', ast, importedIds: stub ? [stubId] : [] })
+            if (prop) {
+                bc.plugin.resolveImportMeta.call(ctx, prop, { moduleId: 'm' })
+            }
+            let modules = { m: { renderedLength: 1 }, ...(stub ? { [stubId]: { renderedLength: 1 } } : {}) }
+            try {
+                bc.plugin.renderChunk.call(ctx, '', { imports: [], dynamicImports: optional ? ['zz9'] : [], modules, exports: [], facadeModuleId: 'm' }, { format: prop ? 'cjs' : 'es' })
+            }
+            catch (e) {
+                codes.push(e.code)
+            }
+            return codes.join(',') || 'ok'
+        }
+        for (let [code, o, want] of [
+            [`async function f() { try { await import('zz9') } catch (e) {} }`, { optional: true }, 'WPT_UNRESOLVED_OPTIONAL'],
+            [`async function f() { await import('zz9') }`, { optional: true }, 'UNRESOLVED_IMPORT'],
+            [`${imp}function f(k) { try { return commonjsRequire(k) } catch (e) {} }`, { stub: true }, 'WPT_DYNAMIC_REQUIRE_GUARDED'],
+            [`${imp}function f(k) { return commonjsRequire(k) }`, { stub: true }, 'WPT_DYNAMIC_REQUIRE'],
+            [`${imp}let b = typeof commonjsRequire`, { stub: true }, 'ok'],
+            [`let d = import.meta.dirname ?? 'x'`, { prop: 'dirname' }, 'ok'],
+            [`let d = import.meta.dirname`, { prop: 'dirname' }, 'WPT_IMPORT_META_PROP'],
+        ]) {
+            let ast = acorn.parse(code, { ecmaVersion: 'latest', sourceType: 'module' })
+            assert.strict.deepStrictEqual([check(ast, o), check(lazy(ast), o)], [want, want], code)
+        }
     })
 
     it('umd與cjs: 使用import.meta.url之函數內以參數、區域宣告或提升之var宣告__filename即reject', async function() {

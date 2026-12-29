@@ -237,6 +237,74 @@ describe('bin/gh-pages: 只部署-d資料夾, 不提供專案根./dist/(規則�
 
     })
 
+    //先問遠端有無該分支再決定複製或另建: 以複製之成敗判定者, 連不上時會另建沒有歷史之分支, 推送被拒才失敗而訊息指向別處
+    describe('遠端gh-pages分支是否存在之判定', function() {
+
+        let bOrphan = (r) => /init orphan|Initialized empty Git repository/.test(r.stdout + r.stderr) //是否另建
+        let bTmp = (proj) => fs.existsSync(path.join(proj, '_gh-pages-deploy'))
+
+        it('分支存在: 複製後接續其歷史(提交數加1), 不另建; 離開碼0, 暫存夾已清除', function() {
+            let { proj, remote } = mkProj({ 'docs/index.html': 'V1' })
+            assert.strict.equal(deploy(proj).status, 0)
+            let head = git(['--git-dir', remote, 'rev-parse', 'gh-pages']).trim()
+            put(proj, 'docs/index.html', 'V2')
+            let r = deploy(proj)
+            assert.strict.equal(r.status, 0, r.stdout + r.stderr)
+            assert.strict.equal(bOrphan(r), false, r.stdout)
+            assert.strict.equal(nCommits(remote), 2)
+            assert.strict.equal(git(['--git-dir', remote, 'rev-parse', 'gh-pages~1']).trim(), head)
+            assert.strict.equal(r.stdout.includes('refs/heads/gh-pages'), false, r.stdout) //查詢分支之輸出(提交雜湊與參照名)不混入部署之輸出
+            assert.strict.equal(bTmp(proj), false)
+        })
+
+        it('分支不存在(遠端為空、只有他分支、另有名稱以/gh-pages結尾之分支): 另建一個提交; 離開碼0, 他分支不動, 暫存夾已清除', function() {
+            for (let others of [[], ['main'], ['main', 'x/gh-pages']]) {
+                let { proj, remote } = mkProj({ 'docs/index.html': 'V1' })
+                if (others.length > 0) {
+                    git(['commit', '--allow-empty', '-m', 'm'], proj)
+                    git(['push', 'origin', ...others.map((b) => `HEAD:refs/heads/${b}`)], proj)
+                }
+                let r = deploy(proj)
+                assert.strict.equal(r.status, 0, r.stdout + r.stderr)
+                assert.strict.equal(bOrphan(r), true, r.stdout)
+                assert.strict.equal(nCommits(remote), 1)
+                assert.strict.deepStrictEqual(tree(remote), ['.nojekyll', 'index.html'])
+                assert.strict.deepStrictEqual(git(['--git-dir', remote, 'for-each-ref', '--format=%(refname:short)', 'refs/heads']).split('\n').filter(Boolean).sort(), ['gh-pages', ...others].sort())
+                assert.strict.equal(bTmp(proj), false)
+            }
+        })
+
+        it('遠端不存在(該路徑無倉庫): 離開碼1並印出無法連到遠端,未部署; 不另建, 暫存夾已清除', function() {
+            let { proj, remote } = mkProj({ 'docs/index.html': 'V1' }, false)
+            let r = deploy(proj)
+            assert.strict.equal(r.status, 1, r.stdout + r.stderr)
+            assert.strict.ok(r.stderr.includes('無法連到遠端,未部署 (git ls-remote 離開碼 128)'), r.stderr)
+            assert.strict.equal(bOrphan(r), false, r.stdout)
+            assert.strict.equal(fs.existsSync(remote), false)
+            assert.strict.equal(bTmp(proj), false)
+        })
+
+        it('分支存在而複製失敗(遠端之檔案內容毀損): 離開碼1並印出複製失敗,未部署; 不另建, 遠端分支與其提交數不變, 暫存夾已清除', function() {
+            let { proj, remote } = mkProj({ 'docs/index.html': 'V1' })
+            assert.strict.equal(deploy(proj).status, 0)
+            put(proj, 'docs/index.html', 'V2')
+            assert.strict.equal(deploy(proj).status, 0)
+            let head = git(['--git-dir', remote, 'rev-parse', 'gh-pages']).trim()
+            //只移除內容(blob), 提交仍在: 問得到分支而取不回內容
+            let blob = git(['--git-dir', remote, 'rev-parse', 'gh-pages:index.html']).trim()
+            fs.rmSync(path.join(remote, 'objects', blob.slice(0, 2), blob.slice(2)), { force: true })
+            put(proj, 'docs/index.html', 'V3')
+            let r = deploy(proj)
+            assert.strict.equal(r.status, 1, r.stdout + r.stderr)
+            assert.strict.ok(r.stderr.includes('遠端已有 gh-pages 分支而複製失敗,未部署 (git clone 離開碼 128)'), r.stderr)
+            assert.strict.equal(bOrphan(r), false, r.stdout)
+            assert.strict.equal(git(['--git-dir', remote, 'rev-parse', 'gh-pages']).trim(), head)
+            assert.strict.equal(nCommits(remote), 2)
+            assert.strict.equal(bTmp(proj), false)
+        })
+
+    })
+
     describe('路徑與網址含特殊字元: 原樣交給git', function() {
 
         //專案資料夾與origin皆位於以此命名之資料夾內; 雙引號於Windows不能作檔名, 另以下一案驗

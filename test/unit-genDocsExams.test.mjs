@@ -1195,6 +1195,51 @@ describe('genDocsExams: 範例頁自給自足(規則帳本R21)', function() {
             assert.strict.deepStrictEqual(Object.keys(snap(path.join(dir, 'realDocs'))).sort(), ['examples/a.html', 'examples/b.html', 'keep.txt'])
         })
 
+        it('files給指到fdSrc本身者(.、./、fdSrc之絕對路徑)不是檔案: 不論fdSrc是否為連結皆為WPT_DOCS_SRC_NOT_FOUND, 不略過; 不寫入', function() {
+            let dir = mkCase({ 'real/a.html': 'A', 'plain/a.html': 'A', 'dist/a.js': 'x' })
+            withLinks(dir, { examples: 'real' }, () => {
+                for (let fd of ['plain', 'examples']) {
+                    let fdSrc = path.join(dir, fd)
+                    for (let s of ['.', './', fdSrc]) {
+                        let r = throwsOf(() => genDocsExams(O(dir, { fdSrc, files: ['a.html', s] })))
+                        assertErr(r, 'WPT_DOCS_SRC_NOT_FOUND')
+                        assert.strict.equal(r.e.message, `file[${fdSrc}] in opt.files not found in source folder[${fdSrc}]`, `${fd} ${s}`)
+                    }
+                }
+            })
+            assert.strict.deepStrictEqual(has(dir, 'docs'), false)
+        })
+
+        it('files內之檔其路徑任一段之種類取不到(wsemi之fsGetEntryKind回error): 即拋錯, 不當成不是連結而複製; code為原fs錯誤碼(無碼者為WPT_DOCS_READ), cause為原錯誤; 不寫入', function() {
+            let real = w.fsGetEntryKind
+            for (let [bad, error, code, tail] of [
+                ['examples/in', Object.assign(new Error('operation failed (code EPERM)'), { code: 'EPERM' }), 'EPERM', 'code[EPERM]'],
+                ['examples/in/c.html', Object.assign(new Error('operation failed (code EBUSY)'), { code: 'EBUSY' }), 'EBUSY', 'code[EBUSY]'],
+                ['examples/in/c.html', new Error('kind unknown'), 'WPT_DOCS_READ', 'Error: kind unknown'],
+            ]) {
+                let dir = mkCase({ 'examples/a.html': 'A', 'examples/in/c.html': 'C', 'dist/a.js': 'x' })
+                let before = snap(dir)
+                w.fsGetEntryKind = (p, ...rest) => (p === path.join(dir, bad) ? { error } : real(p, ...rest))
+                let r
+                try {
+                    r = throwsOf(() => genDocsExams(O(dir, { files: ['a.html', 'in/c.html'] })))
+                }
+                finally {
+                    w.fsGetEntryKind = real
+                }
+                assertErr(r, code)
+                assert.strict.equal(r.e.message, `can not read file[${path.join(dir, bad)}] in opt.files: ${tail}`)
+                assert.strict.ok(r.e.cause === error, 'cause')
+                assert.strict.deepStrictEqual(snap(dir), before)
+            }
+        })
+
+        it('files內之路徑無效(含NUL): 視為不存在(WPT_DOCS_SRC_NOT_FOUND)', function() {
+            let dir = mkCase({ 'examples/a.html': 'A', 'dist/a.js': 'x' })
+            assertErr(throwsOf(() => genDocsExams(O(dir, { files: ['a\0.html'] }))), 'WPT_DOCS_SRC_NOT_FOUND')
+            assert.strict.deepStrictEqual(has(dir, 'docs'), false)
+        })
+
         it('fdTarDist不是寫入目標(dist由genDocsDist複製): 位於dist之內不報重疊(僅用於計算引用之相對路徑), dist內容不被更動', function() {
             let dir = mkCase({ 'examples/a.html': page(script('https://cdn.jsdelivr.net/npm/w-fake/dist/w-fake.umd.js')), 'dist/a.js': 'x' })
             //wpt268: 本函數不寫入fdTarDist, 無自我複製之虞

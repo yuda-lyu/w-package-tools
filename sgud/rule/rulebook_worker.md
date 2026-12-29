@@ -142,17 +142,17 @@
 - **對稱**:與 rollupWorkerCore 之 R3 ①(非主動 exit 含 0 皆為異常)、rollupParfor 之 R4(cb 錯誤傳染至 parfor)一致;job 之傳輸失敗不論於哪一端偵測(宿主端 postMessage 同步拋錯、宿主端 messageerror、worker 端 messageerror)皆整批 fail-fast,與協定第 5 條一致。
 - **測試**:`test/parfor.test.mjs` 之「worker 載入失敗」與 2026-10-13 新增 5 條(中途 exit(0)、cb 拋錯、job 不可複製、第 2 個 worker 建立失敗時已建者被 terminate 且失敗後不再呼叫 cb、job 於 worker 端反序列化失敗依協定第 6 條 fail-fast);fixture `test/fixtures/parfor_worker.mjs` 實作協定第 6 條(`msgerr` job 以計時器發出 messageerror 模擬)。 整批落定(等 worker 結束、async 之 `cb`、非協定訊息〔含重複、未派出之索引〕、`jobs` 取定、`results` 無缺項)見 `test/unit-parforSettle.test.mjs`(15 案)。
 
-### R41 rollupParfor:內附執行碼取自本套件之位置,合併層沿用呼叫端之 external、globals
+### R41 rollupParfor、rollupWorker 之合併層:內附執行碼取自本套件之位置,沿用呼叫端之 external、globals
 
-(2026-12-29 pt1875 新增,晚於 1.1.46;外審 D4、D5.)
+(2026-12-29 pt1875 新增,晚於 1.1.46;外審 D4、D5.2026-12-30 pt1932:第 3 點擴及 `rollupWorker`,晚於 1.1.47;外審 F1.)
 
 - **規則**:
   1. 產物所打包之內附執行碼(`wpf_pmSeries.umd.js`、`wpf.umd.js`)以本模組自己之位置(`import.meta.url`)取得,不看工作目錄:專案之 `src` 內另有同名檔者不被採用,本套件不在工作目錄之 `node_modules` 者照常建置.路徑以 `JSON.stringify` 寫入中介程式碼,可含空白、`$`、單引號.
   2. 合併層(把 parforCore 之 worker 產物與 parfor 外層打包成一檔者)之 `external`、`globals` 為內建之 `worker_threads` 併入呼叫端所給者;呼叫端給了而非陣列、非物件者視為未給.未給者產物不變.
-  3. 合併層之檔案引用(絕對路徑、`./`、`../`)只有內附執行碼與暫存檔,一律打包:`external` 之 RegExp 只以引用寫法比對套件名,不比檔案位置(`rollupFileCore` 之內部參數 `bExternalBare`).worker 層照既有之比對方式,但內附之 `wpf*.umd.js` 不因 `external` 而成為外部引用(`externalInterop.mjs` 之 `isOwnRuntime`);RegExp 比中該層之進入檔(中介檔名 `temp-<id>-parforCore-src.mjs`)者同 `rollupFile` 之入口被比中,以 rollup 之 `UNRESOLVED_ENTRY` 失敗.
+  3. 合併層之檔案引用(絕對路徑、`./`、`../`)只有內附執行碼與暫存檔,一律打包:`external` 之 RegExp 只以引用寫法比對套件名,不比檔案位置(`rollupFileCore` 之內部參數 `bExternalBare`).`rollupWorker` 之合併層同此,經 `rollupCodeAt` 之內部參數轉傳;原以 `external` 之 RegExp 比中該層之暫存檔名(如 `/-nw\.js$/`)時,建置回報成功而產物引用已刪除之暫存檔;RegExp 比中進入檔者(如 `/temp-/`)仍以 `UNRESOLVED_ENTRY` 失敗.公開之 `rollupCode` 不受影響(未給內部參數者照既有之比對).worker 層照既有之比對方式,但內附之 `wpf*.umd.js` 不因 `external` 而成為外部引用(`externalInterop.mjs` 之 `isOwnRuntime`);RegExp 比中該層之進入檔(中介檔名 `temp-<id>-parforCore-src.mjs`)者同 `rollupFile` 之入口被比中,以 rollup 之 `UNRESOLVED_ENTRY` 失敗.
 - **理由**:原以「工作目錄有同名檔即用它」取得,同一專案由不同目錄執行得不同產物;合併層原只列 `worker_threads`,worker 層已留為外部引用之套件於此又被打包,`external` 等於沒有作用.
-- **站點**:`src/rollupParfor.mjs` 之 `fpWpfPmSeries`、`fpWpf`、末段 `rollupFileAt`;`src/externalInterop.mjs` 之 `isOwnRuntime`、`isPathRef`(皆已套).`src/rollupWorkerCore.mjs` 之 `wpf_evEmit.umd.js` 本即以自己之位置取得並以文字內嵌(R34).其他以工作目錄組路徑者皆為使用端之檔.
-- **測試**:`test/unit-parforBundle.test.mjs`(6 案;產物之外部引用除外層外,另解開 base64 檢查其內之 worker 程式碼)、`test/unit-externalInterop.test.mjs` 之「使用端自己之檔名為 wpf*.umd.js 者」.
+- **站點**:`src/rollupParfor.mjs` 之 `fpWpfPmSeries`、`fpWpf`、末段 `rollupFileAt`;`src/rollupWorker.mjs` 之 `mergeCore`、`src/rollupCode.mjs` 之 `rollupCodeAt`;`src/externalInterop.mjs` 之 `isOwnRuntime`、`isPathRef`(皆已套).`src/rollupWorkerCore.mjs` 之 `wpf_evEmit.umd.js` 本即以自己之位置取得並以文字內嵌(R34).其他以工作目錄組路徑者皆為使用端之檔.
+- **測試**:`test/unit-parforBundle.test.mjs`(6 案;產物之外部引用除外層外,另解開 base64 檢查其內之 worker 程式碼)、`test/unit-externalInterop.test.mjs` 之「使用端自己之檔名為 wpf*.umd.js 者」、`test/unit-workerExternal.test.mjs`(5 案;`rollupWorker` 之 `external`).
 
 ### R42 worker 產物:每次呼叫新建 worker 之 nodejs 產物,失敗時等該 worker 結束才落定
 

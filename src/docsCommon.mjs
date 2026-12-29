@@ -123,4 +123,4 @@ function readOpt(opt) {
 }
 
 
-export { toPosix, isInside, walk, copyFile, readOpt }
+export { toPosix, isInside, walk, copyFile, readOpt, reasonOf, withFsError }

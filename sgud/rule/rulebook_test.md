@@ -25,6 +25,9 @@
 | parfor 之索引(R8;2026-12-29) | 重複、未派出、範圍外、於 `cb` 尚未完成時重送之索引皆拒;一個 worker 先後送兩個已派出之索引者照常 | fixture 之 `raws` 令 worker 送出指定之訊息序列 | `test/unit-parforSettle.test.mjs`、`test/fixtures/parfor_worker.mjs` |
 | 輸出檔相同即拒、暫存檔名(R40、R14;2026-12-29) | kebabCase 後同名、副檔名不同、只差大小寫、`hookNameDist` 同名、同檔列兩次、多組;`hookNameDist` 呼叫次數與拋錯;`rollupFile` 與回傳模式不受限;`fns` 不隨各檔複製;暫存檔名之位元組上限與 `formatIn` | 每案斷言輸出夾內既有之檔逐一不變;複製次數以陣列元素之 getter 計數 | `test/unit-outputNames.test.mjs` |
 | rollupParfor 之內附檔與合併層(R41;2026-12-29) | 工作目錄未安裝本套件、`src` 內另有同名檔、安裝形態、路徑含空白與 `$` 與單引號;`external` 為字串、RegExp、無效值;`globals` | 以子行程於 `test/_tmp/` 之假專案建置後載入產物執行 | `test/unit-parforBundle.test.mjs` |
+| 語法樹走訪(R16;2026-12-30) | 欄位為自有鍵、在原型上而只有 `start` 與 `end` 為自有鍵、帶可列舉之 `parent`,三種存放形式 | 直接呼叫 `genBuildCheck`,以前置改寫 `info.ast` 之形式,判定須相同;不依賴所裝之 rollup 版本 | `test/unit-buildCheck.test.mjs` |
+| rollupWorker 之 external(R41;2026-12-30) | `external` 之 RegExp 比中合併層之暫存檔名 × 三種 runin、比中套件之引用寫法、比中進入檔 | 以子行程於 `test/_tmp/` 之假專案建置後載入產物執行 | `test/unit-workerExternal.test.mjs` |
+| 部署時分支有無之判定(R23 ⑤;2026-12-30) | 分支存在、不存在、遠端不存在、分支存在而複製失敗 | 遠端為本機裸倉庫,不連網;複製失敗以損壞該分支之物件製造 | `test/unit-ghPagesDeploy.test.mjs` |
 | 失敗時等 worker 結束(R42;2026-12-29) | function、object 之 ByInstance × 拋錯、崩潰、引數不可複製、建立失敗;成功與同時進行者不受影響;工廠模式之 `terminate` | 以攔截之 Worker 建構記錄存活數,於拒絕之當下斷言為 0 | `test/unit-workerEnd.test.mjs` |
 | 未給 runin 之警告、polyfill 範圍(R43、R30;2026-12-29) | 替代檔之各種寫法、不警告之各種情形、只警告而產物不變;polyfill 之路徑大小寫 | 假套件置於 `test/_tmp/` 之 `node_modules`;攔截 console | `test/unit-browserFiles.test.mjs` |
 | 版號取代、網址判定、`files` 絕對路徑(R22、R21;2026-12-29) | 名稱前後邊界、名稱與版號作字面;同一網址於 README 與範例頁得同一結果;`files` 之相對與絕對路徑 | 於假套件夾執行 | `test/unit-ownPkgText.test.mjs` |

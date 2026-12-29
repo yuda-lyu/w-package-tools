@@ -188,7 +188,7 @@ let rollup = async (o) => {
         { id: 51, code: 'WPT_INVALID_FPSRC', msg: () => 'invalid opt.fn: must be an existing file in opt.fdSrc', run: () => rollupFiles({ fns: ['fxFun.mjs', 'noSuchFile.mjs'], fdSrc: fdFx, fdTar: fdKeep, bLog: false }) },
         { id: 52, code: 'WPT_CLEAN_FOLDER', msg: () => `can not clean folder[${fdHold}]: source file[${path.resolve(fdHoldSrc, 'fxFun.mjs')}] is inside it`, run: () => rollupFiles({ fns: 'fxFun.mjs', fdSrc: fdHoldSrc, fdTar: fdHold, bLog: false }) },
         { id: 54, code: 'WPT_DUPLICATE_OUTPUT', msg: () => 'invalid opt.fns: the output files of [fxFun.mjs, fxNamed.mjs] are the same (case-insensitive), rename the source files or give different names by opt.hookNameDist', run: () => rollupFiles({ fns: ['fxFun.mjs', 'fxNamed.mjs'], fdSrc: fdFx, fdTar: fdKeep, hookNameDist: () => 'same', bLog: false }) }, //fdTar不被動由下一案一併驗
-        { id: 55, code: 'WPT_NO_TEMPLATE', msg: () => 'invalid h: need a <template> block without attributes', run: () => parseVueCode('<script>\nexport default {}\n</script>\n') },
+        { id: 55, code: 'WPT_NO_TEMPLATE', msg: () => 'invalid h: need a <template> block whose start tag is exactly <template>', run: () => parseVueCode('<script>\nexport default {}\n</script>\n') },
     ]
 
     //站點29(審計發現之間接站點: 原由wsemip之pmSeries以字串'rs is not an array or object'拒絕, 且已先清空fdTar): 須於清空前拒絕, fdTar內既有檔不得被動

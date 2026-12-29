@@ -57,7 +57,7 @@
 | worker 建置期檢查 | `rollupWorkerCore` 之參數檢查、匯出檢查(`rollupFileCore` 之 exports)、`vm.Script` 語法檢查 | 新增可於建置期判定之錯誤一律在此 |
 | rollup chunk 資訊之取得 | `rollupFileCore`(內部函數) | 不經公開 opt 交出 |
 | 回傳程式碼模式之產出 | `rollupFileCore` 之 `bundle.generate` | 不寫檔;多項即 reject |
-| 建置期檢查(引用、import.meta、worker inner、入口匯出形狀 R29) | `src/buildCheck.mjs` 之 `genBuildCheck`(onwarn 記錄、外掛於 renderChunk 依產物判定) | 新增可依產物判定之建置期錯誤一律在此,以 `this.error` 拋 RollupError 並給 pluginCode;依本套件之 rollup ^4.67.4 之外掛 API(2026-11-11 pt395 前為「只用 3.20 起即有之 API」) |
+| 建置期檢查(引用、import.meta、worker inner、入口匯出形狀 R29) | `src/buildCheck.mjs` 之 `genBuildCheck`(onwarn 記錄、外掛於 renderChunk 依產物判定) | 新增可依產物判定之建置期錯誤一律在此,以 `this.error` 拋 RollupError 並給 pluginCode;依本套件之 rollup ^5.2.1 之外掛 API;走訪語法樹一律經 `walkAst`(R16) |
 | vue 單檔元件之轉譯(R30) | `src/rollupVue.mjs` 之 `rollupVue` | 內部用;`rollupFile` 只呼叫它,不直接 `vue()` |
 | Node 內建模組之 polyfill(R30) | `src/rollupNodePolyfills.mjs` 之 `rollupNodePolyfills` | 內部用;`rollupFile` 只呼叫它,不直接 `nodePolyfills()` |
 | 清空資料夾 | `src/buildCheck.mjs` 之 `cleanFolderStrict` | cleanFolder 與 rollupFiles 皆經它;不得再直呼 `w.fsCleanFolder` |

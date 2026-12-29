@@ -505,6 +505,18 @@ describe('unit-buildPath', function() {
         }
     })
 
+    it('產物之map只含來源對應, 不含作用域資訊(scopes; rollup 5預設寫入, map約大一成而未有使用者讀取)', function() {
+        //只有未經外掛改寫之模組(如副檔名不在Babel處理之列者)rollup才寫入, 故以此類模組驗
+        fs.writeFileSync(path.join(fdA, 'src/useExt.mjs'), `import f from './raw.txtx'\nexport default (a) => f(a)\n`)
+        fs.writeFileSync(path.join(fdA, 'src/raw.txtx'), 'export default function g(aa) {\n    let bb = aa + 1\n    return bb * 2\n}\n')
+        for (let bMinify of [false, true]) {
+            buildIn(fdA, [{ ...base, fn: 'useExt.mjs', fdTar: './dist-scopes', bMinify }])
+            let map = JSON.parse(fs.readFileSync(path.join(fdA, 'dist-scopes', 'useExt.umd.js.map'), 'utf8'))
+            assert.strict.deepStrictEqual(Object.keys(map).sort(), ['file', 'mappings', 'names', 'sources', 'version'], `bMinify ${bMinify}`)
+            assert.ok(map.sources.some((s) => s.endsWith('raw.txtx')) && map.mappings.length > 20, JSON.stringify(map)) //確有該模組之對應
+        }
+    })
+
     it('bNodePolyfill時相依套件之__dirname、__filename為相對於專案根之路徑', function() {
         //規格: 非vue產物亦不得內嵌建置機之絕對路徑; __filename沿用該polyfill之行為(值同__dirname)
         assert.strict.deepStrictEqual(req(path.join(fdA, 'dist', 'poly/use.umd.js')), ['/node_modules/pkg-dirname', '/node_modules/pkg-dirname'])

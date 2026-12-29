@@ -122,7 +122,7 @@ let html = `<!DOCTYPE html><meta charset="utf-8">${genInlineScript(code)}<script
 let { codes, shell } = splitInlineScripts(html)
 ```
 
-- 程式含「`</script`」「`<!--`」時,直接放進 `script` 標籤會改變標籤之結束位置,甚至整段程式不執行而沒有錯誤.`genInlineScript` 把其「`<`」寫為 `\x3C`,執行結果不變(只有 `String.raw` 與正規式之 `source` 讀得出差異);不能改寫者拋 `WPT_INLINE_SCRIPT` 而不產出.
+- 程式含「`</script`」「`<!--`」時,直接放進 `script` 標籤會改變標籤之結束位置,甚至整段程式不執行而沒有錯誤.`genInlineScript` 把其「`<`」寫為 `\x3C`;因此無法編譯時,正規式之否定後查「`(?<!--`」改寫為「`(?<!\x2D-`」.執行結果皆不變(只有 `String.raw` 與正規式之 `source` 讀得出 `\x3C`、`\x2D` 之差異);不能改寫者拋 `WPT_INLINE_SCRIPT` 而不產出.
 - 不要以 `<script src="data:text/javascript;base64,...">` 內嵌:瀏覽器每次呼叫其事件監聽都須處理該網址,程式大而監聽多時,滑鼠一動即停頓(10 MB、200 個監聽:每次約 1 秒,明文約 0.02 秒).
 - `head`、`globals`、`external` 所引用之其他檔案不會自動內嵌.
 
@@ -170,6 +170,20 @@ Measured with 560 links on a page of 3.6 million characters: 4.2 GB without the 
 `opt.runin` is `'browser'` when it is not given, and then a dependency that has a separate version for browsers is bundled in that version. A package that runs in Node.js should give `runin: 'nodejs'`. `rollupFile`, `rollupFiles` and `rollupCode` print one line starting with `warning:` after the build when `runin` is not given, the output imports built-in modules of Node.js, and it contains the browser version of a dependency; the line has the names of these dependencies. The output is not changed. Give `runin: 'browser'` when the package is only for browsers, and the line is not printed.
 
 ## Breaking changes
+
+### rollup 5, Babel 8.1 and the gh-pages command (versions later than 1.1.47)
+- Building needs Node.js `^22.22.0 || >=24.11.0` (rollup 5 needs 22.22.0). The products do not need it.
+- Building uses rollup 5 (`^5.2.1`), `@babel/core` 8.1.9, and the current versions of the `@rollup` plugins. The options and return values of the functions, the error codes, and the module formats and exports of the products do not change. A package whose own scripts have `import { rollup } from 'rollup'` without declaring it gets rollup 5.
+- The text of the output changes a little when a package is rebuilt (about 10 bytes more in the checked packages): a variable that is assigned again before it is exported, such as `getTag` of lodash, gets one more name. The rest of the code was compared as syntax trees and is the same. Tests that compare built code byte by byte, or by its length, fail.
+- Products of `rollupWorker` have `js-base64` 3.9.11 (about 230 bytes more). The result is the same.
+- Source maps keep the same fields. rollup 5 can write `scopes` and `ranges` into them; this is turned off, because it makes the map larger and nothing reads it.
+- `es` output: an external import with attributes is now written `with { type: 'json' }`. Before, it was written `assert { type: 'json' }`, which Node.js 22 does not accept.
+- When one module is imported with attributes in one place and without them in another, such as a `.json` file, the output has two copies of it. Before, it had one copy and a warning was printed. Write the import in the same way in every place.
+- `delete (0, o.a)` in the source is kept. Before, it was changed to `delete o.a`, which removed the property.
+- `rollupWorker`: a RegExp in `external` no longer matches the temporary files of the last step. Before, a RegExp such as `/-nw\.js$/` matched one: the build succeeded, but the output required a file that was already deleted.
+- `genDocsExams`: when it can not find out whether a path of `files` is a link, for example because of permissions, it throws an error with the code of the system, or `WPT_DOCS_READ`. Before, the path was treated as not a link. When `files` has `.` and `fdSrc` is a link, it now throws `WPT_DOCS_SRC_NOT_FOUND`, the same as when `fdSrc` is not a link. Before, the entry was skipped.
+- The message of `WPT_NO_TEMPLATE` is now `invalid h: need a <template> block whose start tag is exactly <template>`.
+- The `gh-pages` command asks the remote whether the branch exists before it clones. When the remote can not be reached, or the branch exists and can not be cloned, it stops with a non-zero exit code and deploys nothing. Before, it made a new branch without history, and failed later when it was pushed.
 
 ### Output files with the same name, indexes sent to parfor, and version numbers in the README (versions later than 1.1.46)
 - `rollupFiles`: when two entries of `fns` give the same output file, it rejects with `WPT_DUPLICATE_OUTPUT` before `fdTar` is emptied. The message has the names of the entries, and `err.duplicates` has them as an array of groups. Names that differ only in upper and lower case count as the same on every platform, and so does an entry that is listed twice. Before, the later file replaced the earlier one and the call was successful. Rename one of the source files, or give different names by `hookNameDist`. `hookNameDist` is still called once for each entry, but for all entries before `fdTar` is emptied. `rollupFile` is not affected.
@@ -262,6 +276,7 @@ Measured with 560 links on a page of 3.6 million characters: 4.2 GB without the 
 - The current working directory and the folders above it are refused by the same functions however the path is written: with `\\?\` or `\\.\`, as a network share, as an 8.3 short name, or as a volume path. Before, such a path was not recognised, and part of the files in the folder were deleted before the call failed. When the folder can not be compared with the current working directory, it is refused too.
 
 ### rollup 4
+(Versions later than 1.1.47 use rollup 5, see above. The changes below still hold.)
 - Building uses rollup 4 (`^4.67.4`), `@rollup/plugin-commonjs` 29, `@rollup/plugin-node-resolve` 16, `@rollup/plugin-replace` 6, `@rollup/plugin-terser` 1 (with terser 5.51) and `@rollup/plugin-json` 6.1; `rollup-plugin-vue` 5, `rollup-plugin-postcss` 4 and `rollup-plugin-node-polyfills` 0.2.1 are unchanged. npm installs rollup 4 for this package even when the package being built has rollup 3 at the root of its `node_modules`. The options and return values of `rollupFile`, `rollupFiles`, `rollupCode`, `rollupWorker`, `rollupParfor` and the other functions do not change.
 - The output code changes: rollup 4 drops branches by the constants passed at call sites (for example the SSR, shadow DOM and functional branches of `normalizeComponent` in `.vue` builds) and inlines constant aliases, so the files are usually a little smaller (−0.4% to −0.7% in the checked packages). The newer terser changes the size too, in either direction (+3.6% for a package whose lock had terser 5.16.8; with the same terser, rollup 4 made it 206 bytes smaller). The checked packages behave the same, but the changes below can be observed. Tests that compare built code byte by byte, or by length, will fail and should assert behaviour instead.
 - `@rollup/plugin-commonjs` 29 wraps every bundled CommonJS module in a function that runs on its first `require` (`strictRequires` is now `true`, it was `"auto"` in 24), which follows the Node order of initialisation: code that relied on the old hoisted order (a module reading a global that another module sets before requiring it) can get a different result.

@@ -43,9 +43,17 @@ describe('parseVueCode: 取最外層之<template>(規則帳本R31)', function() 
         assert.deepEqual(tmpOf(sfc(['<a></a>'], '    ((((')), ['<a></a>'])
     })
 
+    it('起始標籤不恰為<template>(帶屬性、內含空白、大寫): 拋錯, 訊息指明須恰為<template>', function() {
+        for (let tag of ['<template lang="pug">', '<template >', '<TEMPLATE>']) {
+            let h = sfc(['<a></a>']).replace('<template>', tag)
+            assert.ok(h.includes(tag))
+            assert.throws(() => parseVueCode(h), { code: 'WPT_NO_TEMPLATE', message: 'invalid h: need a <template> block whose start tag is exactly <template>' }, tag)
+        }
+    })
+
     it('沒有<template>、沒有結尾標籤: 拋錯, 不以空內容產出', function() {
         for (let h of ['', '<script>\nexport default {}\n</script>\n', '<template>\n    <div>\n    </div>\n', `<script>\nlet s = '<template></template>'\n</script>\n`]) {
-            assert.throws(() => parseVueCode(h), { code: 'WPT_NO_TEMPLATE', message: 'invalid h: need a <template> block without attributes' }, h)
+            assert.throws(() => parseVueCode(h), { code: 'WPT_NO_TEMPLATE', message: 'invalid h: need a <template> block whose start tag is exactly <template>' }, h)
         }
     })
 

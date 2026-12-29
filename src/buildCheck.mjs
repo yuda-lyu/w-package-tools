@@ -12,7 +12,7 @@ import { wptError, isPathStr, msgFsState } from './wptCommon.mjs'
 //  R16 引用: 產物仍引用之無法解析裸引用(Node內建模組除外, 受try/catch守衛之動態import()只警告)即錯誤; 產物不可能取得內建模組者(iife、瀏覽器且bNodePolyfill)不豁免; commonjs動態require樁之未受守衛呼叫即錯誤; 瀏覽器worker之inner不得引用外部模組(rollupWorkerCore以imports與findFreeRequires判定)
 //  R17 import.meta: 非es格式存活之url以外屬性未受守衛即錯誤; umd/cjs之url墊片內之__filename(umd另有location)不得綁到產物內之宣告(依輸出之實際綁定判定)
 //  R18 清空: 非success即拋錯, 暫時性占用與並發刪除自寫重試, 拒絕清空根目錄與cwd(含其上層)
-//  rollup依本套件package.json之^4.67.4(使用端根目錄另有rollup 3時, npm為本套件另裝rollup 4於其巢狀node_modules); 用onwarn、moduleParsed、resolveImportMeta、renderChunk、chunk.imports、chunk.dynamicImports、chunk.modules之renderedLength、this.getModuleInfo, rollup 4皆有
+//  rollup依本套件package.json所列之5.x(使用端根目錄另有他版rollup時, npm為本套件另裝於其巢狀node_modules); 用onwarn、moduleParsed、resolveImportMeta、renderChunk、chunk.imports、chunk.dynamicImports、chunk.modules之renderedLength、this.getModuleInfo, rollup 4、5皆有
 
 
 //commonjs外掛(24.x)把require(非字面值)與非呼叫之require參照換成引用此模組之commonjsRequire(未設dynamicRequireTargets時為呼叫即拋Could not dynamically require之樁)
@@ -23,7 +23,7 @@ const cjsRequireStub = 'commonjsRequire'
 const metaUrl = 'url'
 
 //umd/cjs之url墊片以free之__filename取Node端位置(umd另以typeof location判斷), 同名宣告在墊片之作用域鏈上即被劫持:
-//  rollup 4把模組頂層之__filename宣告改名(如__filename$1)而避讓, umd頂層之location不改名; 函數、區塊、迴圈、參數、catch參數之同名宣告不改名, 故依輸出之實際綁定判定, 不依原始碼之宣告
+//  rollup(4起)把模組頂層之__filename宣告改名(如__filename$1)而避讓, umd頂層之location不改名; 函數、區塊、迴圈、參數、catch參數之同名宣告不改名, 故依輸出之實際綁定判定, 不依原始碼之宣告
 const shimNames = {
     umd: ['__filename', 'location'],
     cjs: ['__filename'],
@@ -57,7 +57,11 @@ function relId(id) {
 }
 
 
+//walkKeysSkip, 走訪時略過之欄位: 位置資訊, 與回指上層之parent(走入即無窮遞迴; rollup 5之parent不可列舉, 仍明列以免依賴此細節)
+const walkKeysSkip = ['loc', 'range', 'start', 'end', 'parent']
+
 //walkAst, 深度優先走訪ESTree節點, fn(node, parents)回傳false則不進入子節點
+//  須以for...in列舉: rollup 5之info.ast(moduleParsed、getModuleInfo)為延遲建立之語法樹, 節點自有鍵只有start與end, type與子節點欄位皆在原型上, 以Object.keys走訪只得根節點而使各檢查漏擋或誤擋(帳本R16、R17)
 function walkAst(ast, fn) {
     let parents = []
     let visit = (node) => {
@@ -68,8 +72,8 @@ function walkAst(ast, fn) {
             return
         }
         parents.push(node)
-        for (let k of Object.keys(node)) {
-            if (k === 'loc' || k === 'range' || k === 'start' || k === 'end') {
+        for (let k in node) {
+            if (walkKeysSkip.includes(k)) {
                 continue
             }
             let v = node[k]

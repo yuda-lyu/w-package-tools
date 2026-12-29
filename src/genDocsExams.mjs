@@ -4,7 +4,7 @@ import w from './wsemip.umd.js'
 import getPks from './getPks.mjs'
 import { wptError } from './wptCommon.mjs'
 import { newCdnUrlRegex, getRepoOwner, ghPagesUrl, decodePath, parseCdnUrl } from './ownPkg.mjs'
-import { toPosix, isInside, walk, copyFile, readOpt } from './docsCommon.mjs'
+import { toPosix, isInside, walk, copyFile, readOpt, reasonOf, withFsError } from './docsCommon.mjs'
 
 
 //relUrl, 由fromDir(資料夾)到toPath之相對網址, 一律以./或../開頭
@@ -23,12 +23,20 @@ function isOutside(r) {
 }
 
 
-//hasLink, fd內之相對路徑rel其任一段(不含fd本身)是否為連結(符號連結、junction, 含掛載點型); 不存在之段不是連結
+//hasLink, fd內之相對路徑rel其任一段(不含fd本身)是否為連結(符號連結、junction, 含掛載點型); 不存在之段不是連結, rel為空字串(即fd本身)者無任何段
+//  種類取不到(如無權限)即拋錯, 同docsCommon之walk: 當成不是連結會跟進連結. error為字串者是路徑本身無效(含NUL), 由呼叫端判為不存在
 function hasLink(fd, rel) {
+    if (rel === '') {
+        return false
+    }
     let fp = fd
     return rel.split('/').some((s) => {
         fp = path.join(fp, s)
-        return w.fsGetEntryKind(fp).success === 'link'
+        let { success, error } = w.fsGetEntryKind(fp)
+        if (error instanceof Error) {
+            throw withFsError(wptError('WPT_DOCS_READ', `can not read file[${fp}] in opt.files: ${reasonOf(error)}`), error)
+        }
+        return success === 'link'
     })
 }
 
@@ -57,7 +65,7 @@ function hasLink(fd, rel) {
  * opt.debug為true時另於warnings說明（'invalid opt.鍵: must be 種類, using default'，不含傳入之值）。
  *
  * 失敗即拋錯（Error物件，帶code），且先於任何寫入：opt為非一般物件、opt.fdTar或opt.fdTarDist無效為'WPT_DOCS_INVALID_OPT'；package.json讀不到或無name為'WPT_DOCS_INVALID_PKG'；
- * fdSrc（非空字串時）或files內之檔不存在為'WPT_DOCS_SRC_NOT_FOUND'；目標與來源重疊為'WPT_DOCS_PATH_OVERLAP'：
+ * fdSrc（非空字串時）或files內之檔不存在（含不是檔案，如給'.'）為'WPT_DOCS_SRC_NOT_FOUND'；來源資料夾或files內之檔讀不到（如無權限）沿用原檔案系統錯誤碼，無碼者為'WPT_DOCS_READ'；目標與來源重疊為'WPT_DOCS_PATH_OVERLAP'：
  * fdTar位於fdDist或fdSrc之內（給files者不限制位於fdSrc之內）、fdDist或fdSrc或files內之檔位於fdTar之內、fdTar內之子資料夾經連結指到fdTar之外、實際位置取不到（如無權限）；皆以路徑與連結解開後之實際位置各判定一次。
  * 無法改寫之網址（網址含樣板變數、無檔案路徑、無法解碼、路徑非單純之/dist/檔案、擁有者不明）不拋錯，保留原網址並列入warnings。
  *
