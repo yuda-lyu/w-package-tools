@@ -47,6 +47,7 @@
         <article>
             <pre class="prettyprint source linenums"><code>import path from 'path'
 import fs from 'fs'
+import { fileURLToPath } from 'url'
 import _ from 'lodash-es'
 import w from './wsemip.umd.js'
 import pathResolve from './pathResolve.mjs'
@@ -55,11 +56,17 @@ import { rollupFileAt } from './rollupFile.mjs'
 import { rejectWpt, rmTempFile, isPathStr, msgOptPath, snapOpt } from './wptCommon.mjs'
 
 
-function genParforCoreCode(fpPmSeries, fpCore) {
+//fpWpfPmSeries、fpWpf, 內附之執行碼, 一律取自本模組自己之位置(帳本R41): 不看工作目錄, 使用端專案另有同名檔、或未安裝於其node_modules者皆取得同一份
+let fpWpfPmSeries = fileURLToPath(new URL('./wpf_pmSeries.umd.js', import.meta.url)).replace(/\\/g, '/')
+let fpWpf = fileURLToPath(new URL('./wpf.umd.js', import.meta.url)).replace(/\\/g, '/')
+
+
+//genParforCoreCode, 產生parforCore程式碼; 路徑以JSON.stringify寫入, 可含引號、$等任何字元
+function genParforCoreCode(fpCore) {
     let c = `
-    import pmSeries from '{fpPmSeries}'
-    import core from '{fpCore}'
-    
+    import pmSeries from ${JSON.stringify(fpWpfPmSeries)}
+    import core from ${JSON.stringify(pathResolve(fpCore))}
+
     async function parforCore(pgs) {
     
         //pmSeries
@@ -78,26 +85,18 @@ function genParforCoreCode(fpPmSeries, fpCore) {
     
     export default parforCore
     `
-    if (fs.existsSync(fpPmSeries)) {
-        fpPmSeries = pathResolve(fpPmSeries)
-    }
-    else {
-        fpPmSeries = fpPmSeries.replace('./', 'w-package-tools/')
-    }
-    c = c.replace('{fpPmSeries}', fpPmSeries)
-    c = c.replace('{fpCore}', pathResolve(fpCore))
     return c
 }
 
 
 //genParforCode, 產生parfor程式碼(產物自含, 模板內無法import wptCommon, 故其cb檢查就地建立與wptError同形狀之Error: 帶WPT_PARFOR_NO_CB碼, 帳本R19站點27)
-function genParforCode(fpWpf, fpParforCore) {
+function genParforCode(fpParforCore) {
     let c = `
     import get from 'lodash-es/get.js'
     import each from 'lodash-es/each.js'
     import size from 'lodash-es/size.js'
-    import w from '{fpWpf}'
-    import parforCore from '{fpParforCore}'
+    import w from ${JSON.stringify(fpWpf)}
+    import parforCore from ${JSON.stringify(pathResolve(fpParforCore))}
     
     async function parfor(pgs, opt = {}) {
     
@@ -213,14 +212,6 @@ function genParforCode(fpWpf, fpParforCore) {
     
     export default parfor
     `
-    if (fs.existsSync(fpWpf)) {
-        fpWpf = pathResolve(fpWpf)
-    }
-    else {
-        fpWpf = fpWpf.replace('./', 'w-package-tools/')
-    }
-    c = c.replace('{fpWpf}', fpWpf)
-    c = c.replace('{fpParforCore}', pathResolve(fpParforCore))
     return c
 }
 
@@ -246,8 +237,8 @@ function genParforCode(fpWpf, fpParforCore) {
  * @param {Boolean} [opt.keepFnames=false] 輸入當轉譯檔案需壓縮時，是否保留函數名稱布林值，預設false
  * @param {Array} [opt.mangleReserved=[]] 輸入當轉譯檔案需壓縮時，需保留函數名稱或變數名稱陣列，預設[]
  * @param {Array} [opt.mainFields=null] 輸入取用套件內環境入口時，可強制給予循序入口陣列，各入口可選'browser'、'module'、'main'，給予null則代表用rollup內建，預設null
- * @param {Object} [opt.globals={}] 輸入指定內外模組的關聯性物件，預設{}
- * @param {Array} [opt.external=[]] 輸入指定內部模組需引用外部模組陣列(字串以全名比對，深層子路徑須另列全名或改給RegExp)，未列入且無法解析之裸引用(Node內建模組除外)建置即失敗，預設[]
+ * @param {Object} [opt.globals={}] 輸入指定內外模組的關聯性物件，worker內外各層與合併層皆適用，預設{}
+ * @param {Array} [opt.external=[]] 輸入指定內部模組需引用外部模組陣列(字串以全名比對，深層子路徑須另列全名或改給RegExp)，未列入且無法解析之裸引用(Node內建模組除外)建置即失敗，worker內外各層與合併層皆適用，預設[]
  * @param {Boolean} [opt.bLog=true] 輸入是否顯示預設log布林值，預設true
  */
 async function rollupParfor(opt = {}) {
@@ -316,9 +307,17 @@ async function rollupParfor(opt = {}) {
         console.log('transpiling: ' + w.getFileName(fpSrc))
     }
 
-    //輔助函數
-    let fpWpfPmSeries = `./src/wpf_pmSeries.umd.js`
-    let fpWpf = `./src/wpf.umd.js`
+    //globals
+    let globals = _.get(opt, 'globals', null)
+    if (!w.isobj(globals)) {
+        globals = {}
+    }
+
+    //external
+    let external = _.get(opt, 'external', null)
+    if (!w.isarr(external)) {
+        external = []
+    }
 
     //id
     let id = w.genID()
@@ -326,9 +325,9 @@ async function rollupParfor(opt = {}) {
     let fpTempParforCoreTar = path.resolve(cwd, `./temp-${id}-parforCore-tar.wk.umd.js`)
     let fpTempParforSrc = path.resolve(cwd, `./temp-${id}-parfor-src.mjs`)
 
-    //codeParforCore、codeParfor, 兩段程式碼皆於進入時產生: 輔助函數與檔案位置之解析依當下之工作目錄, 不得於await之後才進行
-    let codeParforCore = genParforCoreCode(fpWpfPmSeries, fpSrc)
-    let codeParfor = genParforCode(fpWpf, fpTempParforCoreTar)
+    //codeParforCore、codeParfor, 兩段程式碼皆於進入時產生: 檔案位置之解析依當下之工作目錄, 不得於await之後才進行
+    let codeParforCore = genParforCoreCode(fpSrc)
+    let codeParfor = genParforCode(fpTempParforCoreTar)
 
     async function core() {
 
@@ -364,16 +363,16 @@ async function rollupParfor(opt = {}) {
             bSourcemap: false, //rollupParfor不提供sourcemap
             globals: { //因有已包含Nodejs與瀏覽器的worker封裝, 故需指定剔除Nodejs的worker的引用
                 'worker_threads': 'worker_threads',
-                // ...globals,
+                ...globals,
             },
-            external: [
+            external: [ //parforCore產物所留之外部引用於本層須同樣視為外部(帳本R41)
                 'worker_threads',
-                // ...external,
+                ...external,
             ],
             format: formatOut, //rollupFile須使用format
             runin: runin === 'nodejs' ? 'nodejs' : 'browser', //parfor執行環境若為單獨指定沒問題, 若指定為both, 則強制視為運行於browser
             bLog: false,
-        }, { cwd })
+        }, { cwd, bExternalBare: true }) //本層之檔案引用皆為內附執行碼與暫存檔, 不得被external之RegExp比中
 
         //writeFileSync
         fs.writeFileSync(fpTar, codeRes, 'utf8')
@@ -414,7 +413,7 @@ export default rollupParfor
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 18:27:12 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 29 2026 09:45:04 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

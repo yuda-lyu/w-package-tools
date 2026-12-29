@@ -65,6 +65,7 @@ import rollupBabel from './rollupBabel.mjs' //取代@rollup/plugin-babel(其peer
 import getPks from './getPks.mjs'
 import { genBuildCheck } from './buildCheck.mjs'
 import { genExternalInterop } from './externalInterop.mjs'
+import { genBrowserWarning } from './browserFiles.mjs'
 import lodashPatch from './lodashPatch.mjs' //被打包之lodash-es於umd、cjs產物內與原始碼形式同一行為, 帳本R37
 import { rejectWpt, wptError, isPathStr, msgOptPath, snapOpt, readOptReplace, KEY_NODE_ENV, MSG_INVALID_REPLACE } from './wptCommon.mjs'
 
@@ -104,6 +105,43 @@ function findFpSrc(opt, cwd) {
 }
 
 
+//getOutName, 內部用: 由opt與欲轉譯檔之絕對路徑取得輸出檔名之各段{ nameDist, format, extOut }, 輸出檔名為`${nameDist}.${format}.${extOut}`; 供rollupFile與rollupFiles(清空輸出夾之前先算出全部輸出檔, 帳本R40)共用, opt須為snapOpt之快照
+function getOutName(opt, fpSrc) {
+
+    //nameTrue
+    let nameTrue = w.getFileTrueName(fpSrc)
+
+    //nameDist
+    let nameDist = nameTrue
+    if (_.get(opt, 'nameDistType', null) === 'kebabCase') {
+        nameDist = _.kebabCase(nameTrue)
+    }
+
+    //hookNameDist
+    let hookNameDist = _.get(opt, 'hookNameDist', null)
+    if (_.isFunction(hookNameDist)) {
+        nameDist = hookNameDist(nameDist, nameTrue, opt.fn ?? '') //fn為null同未給
+    }
+
+    //format
+    let format = _.get(opt, 'format', null)
+    if (!w.isestr(format)) {
+        format = 'umd'
+    }
+
+    //extOut
+    let extOut = _.get(opt, 'ext', null)
+    if (extOut === null &amp;&amp; format === 'es') {
+        extOut = 'mjs' //若使用es且沒指定ext就改副檔名為mjs
+    }
+    if (extOut !== 'js' &amp;&amp; extOut !== 'mjs') {
+        extOut = 'js'
+    }
+
+    return { nameDist, format, extOut }
+}
+
+
 /**
  * 使用rollup轉譯檔案
  *
@@ -127,7 +165,7 @@ function findFpSrc(opt, cwd) {
  * @param {String} [opt.ext='js'] 輸入轉譯檔案副檔名字串，可選'js'、'mjs'，預設'js'
  * @param {Boolean} [opt.bSourcemap=true] 輸入轉譯檔案是否提供sourcemap布林值，僅寫檔模式有效(回傳程式碼模式一律不產生)，預設true
  * @param {Boolean} [opt.bBanner=true] 輸入轉譯檔案是否帶有開頭banner布林值，預設true
- * @param {String} [opt.runin='browser'] 輸入執行環境字串，可選'nodejs'、'browser'，預設'browser'
+ * @param {String} [opt.runin='browser'] 輸入執行環境字串，可選'nodejs'、'browser'，預設'browser'。供Node.js使用之套件應給'nodejs'；未給而產物引用Node內建模組且打包了依賴之瀏覽器版檔案者，建置完成後以console.warn印警告(不影響產物)
  * @param {Boolean} [opt.bResolveExtPath=true] 輸入是否啟用[深層子路徑無副檔名引用之補全解析]布林值，針對套件(如echarts-gl)以無副檔名寫法深層引用他套件(如'zrender/lib/core/LRU')、而被引用套件exports末端為萬用對應"./*"導致rollup載入ENOENT之情形，先試原樣解析、失敗才補.js重試，因自有套件會逐層被自有套件引用故預設需開啟，預設true
  * @param {Boolean} [opt.bNodePolyfill=false] 輸入當runin='browser'時，轉譯檔案是否自動加入node polyfill布林值，主要把node專用語法(例如fs)轉為瀏覽器端語法，預設false
  * @param {Boolean} [opt.bMinify=true] 輸入轉譯檔案是否進行壓縮布林值，預設true
@@ -160,7 +198,9 @@ async function rollupFileAt(opt, internal = {}) {
 
 //rollupFileCore, 內部用(非公開API): 轉譯並回傳{ bReturnCode, code, exports }, exports為rollup之chunk.exports(回傳程式碼模式才有), 供rollupWorkerCore於建置期檢查預設匯出; 此資訊不經公開opt交出
 //  internal: 內部呼叫者之設定(不經公開opt), { workerInner: rollupWorkerCore之inner之runin('nodejs'或'browser'), 建置期另檢查inner不得使用import.meta.url、瀏覽器inner不得引用外部模組(帳本R16③、R17③),
-//    cwd: 公開入口進入時之工作目錄, 於公開入口進入後才(await之後)呼叫者須給, 未給為呼叫當下者; 相對路徑與package.json皆以此為準, 建置途中宿主改變工作目錄不影響(帳本R38) }
+//    cwd: 公開入口進入時之工作目錄, 於公開入口進入後才(await之後)呼叫者須給, 未給為呼叫當下者; 相對路徑與package.json皆以此為準, 建置途中宿主改變工作目錄不影響(帳本R38),
+//    out: rollupFiles於清空前已算出之輸出檔名各段(getOutName之回傳, 帳本R40), bExternalBare: external只比對套件名稱而不比對檔案位置(rollupParfor之合併層, 帳本R41),
+//    bRuninDefault: opt.runin為呼叫者所補之預設值而非使用者所給, name: 警告內之顯示名稱(未給為來源檔名; 皆供rollupCodeAt, 帳本R43) }
 async function rollupFileCore(opt = {}, internal = {}) {
     let cwd = internal.cwd ?? process.cwd()
 
@@ -189,9 +229,6 @@ async function rollupFileCore(opt = {}, internal = {}) {
     //env
     let env = process.env.NODE_ENV
 
-    //fn
-    let fn = opt.fn ?? '' //null同未給
-
     //fpSrc, 欲轉譯的檔案, 不可用即reject(async函數內拋錯)
     let fpSrc = findFpSrc(opt, cwd)
 
@@ -203,23 +240,8 @@ async function rollupFileCore(opt = {}, internal = {}) {
     //extIn
     let extIn = _.toLower(w.strdelleft(path.extname(fpSrc), 1))
 
-    //nameTrue
-    let nameTrue = w.getFileTrueName(fpSrc)
-
-    //nameDistType
-    let nameDistType = _.get(opt, 'nameDistType', null)
-
-    //nameDist
-    let nameDist = nameTrue
-    if (nameDistType === 'kebabCase') {
-        nameDist = _.kebabCase(nameTrue)
-    }
-
-    //hookNameDist
-    let hookNameDist = _.get(opt, 'hookNameDist', null)
-    if (_.isFunction(hookNameDist)) {
-        nameDist = hookNameDist(nameDist, nameTrue, fn)
-    }
+    //nameDist, format, extOut, 輸出檔名之各段; rollupFiles已於清空前算出者直接沿用, 不再呼叫hookNameDist(帳本R40)
+    let { nameDist, format, extOut } = internal.out ?? getOutName(opt, fpSrc)
 
     //fdTar, 給定即為寫檔模式, 資料夾不存在則建立, 為檔案或無法建立即reject: 不可靜默改走回傳程式碼模式而不產出(呼叫端以為已寫檔, 等同吞錯); 未給才為回傳程式碼模式
     //  置於replace、來源檔與檔名回呼之後: 輸入無效時不留下空資料夾(帳本R39)
@@ -235,12 +257,6 @@ async function rollupFileCore(opt = {}, internal = {}) {
         }
     }
 
-    //format
-    let format = _.get(opt, 'format', null)
-    if (!w.isestr(format)) {
-        format = 'umd'
-    }
-
     //targets
     let targets = _.get(opt, 'targets', null)
     if (targets === 'new') {
@@ -248,15 +264,6 @@ async function rollupFileCore(opt = {}, internal = {}) {
     }
     else {
         targets = 'defaults' //> 0.5%, last 2 versions, Firefox ESR, not dead
-    }
-
-    //extOut
-    let extOut = _.get(opt, 'ext', null)
-    if (extOut === null &amp;&amp; format === 'es') {
-        extOut = 'mjs' //若使用es且沒指定ext就改副檔名為mjs
-    }
-    if (extOut !== 'js' &amp;&amp; extOut !== 'mjs') {
-        extOut = 'js'
     }
 
     //license
@@ -286,11 +293,13 @@ async function rollupFileCore(opt = {}, internal = {}) {
 
     //runin
     let runin = _.get(opt, 'runin', null)
+    let bRuninDefault = internal.bRuninDefault === true //是否未給(或給了非法值)而用預設者, rollupCodeAt已補為browser故由internal告知
     if (runin !== 'nodejs' &amp;&amp; runin !== 'browser') {
         if (runin !== null) {
             console.log(`invalid runin[${runin}], set to 'browser'`) //未給即用預設browser, 給了非法值才提示
         }
         runin = 'browser'
+        bRuninDefault = true
     }
 
     //bResolveExtPath
@@ -476,7 +485,7 @@ async function rollupFileCore(opt = {}, internal = {}) {
     plugins.push(bc.plugin)
 
     //genExternalInterop, 外部套件之預設匯入取其default(帳本R32): 外掛把其預設匯入改為引用虛擬模組, 於該處取default; ei.external取代陣列供下方inputOptions
-    let ei = genExternalInterop({ external, format })
+    let ei = genExternalInterop({ external, format, bBare: internal.bExternalBare === true })
     plugins.push(ei.plugin)
 
     if (bMinify) {
@@ -531,10 +540,11 @@ async function rollupFileCore(opt = {}, internal = {}) {
     //回傳程式碼模式以generate於記憶體產出, 不寫任何檔案(cwd零寫入, 帳本R14); 寫檔模式才write
     let code = ''
     let exports = []
+    let output = []
     if (bReturnCode) {
 
         //generate
-        let { output } = await bundle.generate(outputOptions)
+        output = (await bundle.generate(outputOptions)).output
 
         //check, 回傳程式碼模式只能交出單一程式碼, 產出多項(外掛emitFile之asset等)即reject, 不可靜默丟失
         if (output.length > 1) {
@@ -549,13 +559,21 @@ async function rollupFileCore(opt = {}, internal = {}) {
     else {
 
         //write
-        await bundle.write(outputOptions)
+        output = (await bundle.write(outputOptions)).output
 
     }
 
     //console
     if (bLog &amp;&amp; !bReturnCode) {
         console.log('\x1b[32m%s\x1b[0m', 'output: ' + w.getFileName(fpTar))
+    }
+
+    //genBrowserWarning, 未給runin之Node端產物含依賴之瀏覽器版時警告, 只印出, 不影響產物與回傳值(帳本R43); 有bNodePolyfill者已表明供瀏覽器使用
+    if (bRuninDefault &amp;&amp; !bNodePolyfill) {
+        let msg = genBrowserWarning(output[0], bReturnCode ? internal.name ?? w.getFileName(fpSrc) : w.getFileName(fpTar))
+        if (msg !== '') {
+            console.log(msg)
+        }
     }
 
     return {
@@ -566,7 +584,7 @@ async function rollupFileCore(opt = {}, internal = {}) {
 }
 
 
-export { findFpSrc, rollupFileAt, rollupFileCore }
+export { findFpSrc, getOutName, rollupFileAt, rollupFileCore }
 export default rollupFile
 </code></pre>
         </article>
@@ -582,7 +600,7 @@ export default rollupFile
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 18:27:12 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 29 2026 09:45:04 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
