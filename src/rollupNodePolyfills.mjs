@@ -23,12 +23,13 @@ let PREFIX = '\0wpt-node-polyfills-dir:'
  * @returns {Object} 回傳rollup外掛物件
  */
 function rollupNodePolyfills(cwd = process.cwd()) {
-    let fdMods = path.join(cwd, 'node_modules') + path.sep
+    let norm = (p) => (process.platform === 'win32' ? p.toLowerCase() : p) //win32之檔案系統不分大小寫: 磁碟代號或資料夾之大小寫不同者仍為同一資料夾
+    let fdMods = norm(path.join(cwd, 'node_modules') + path.sep)
     let plugin = nodePolyfills({ include: null }) //該外掛僅於include為undefined時套用預設樣式, 給null即不設限, 範圍由下方transform判定
     return {
         ...plugin,
         transform(code, id) {
-            if (!id.startsWith(fdMods) || !id.endsWith('.js')) { //以\0起首之虛擬模組亦不在此範圍
+            if (!norm(id).startsWith(fdMods) || !id.endsWith('.js')) { //以\0起首之虛擬模組亦不在此範圍
                 return null
             }
             return plugin.transform.call(this, code, id)

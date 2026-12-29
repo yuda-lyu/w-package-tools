@@ -237,4 +237,49 @@ describe('bin/gh-pages: 只部署-d資料夾, 不提供專案根./dist/(規則�
 
     })
 
+    describe('路徑與網址含特殊字元: 原樣交給git', function() {
+
+        //專案資料夾與origin皆位於以此命名之資料夾內; 雙引號於Windows不能作檔名, 另以下一案驗
+        let names = ['a b', '$HOME', '%TEMP%', 'a&b', `it's`, '(x)^!', '`x`', '-x']
+        if (process.platform !== 'win32') {
+            names.push('a"b', 'a\\b')
+        }
+
+        it('專案與origin之路徑含空白、$、%、&、單引號、括號、反引號: 首次部署與再次部署皆成功, 內容正確, 暫存夾已清除', function() {
+            for (let name of [names.join(' '), '%TEMP%']) {
+                let dir = path.join(root, `s${++seq}`, name)
+                let proj = path.join(dir, 'proj')
+                let remote = path.join(dir, 'remote.git')
+                fs.mkdirSync(proj, { recursive: true })
+                git(['init', '--bare', remote])
+                git(['init'], proj)
+                git(['remote', 'add', 'origin', posix(remote)], proj)
+                assert.strict.ok(path.resolve(git(['config', '--get', 'remote.origin.url'], proj).trim()).startsWith(root))
+                for (let v of ['v1', 'v2']) {
+                    put(proj, 'docs/index.html', v)
+                    let r = deploy(proj)
+                    assert.strict.deepStrictEqual(r.status, 0, r.stdout + r.stderr)
+                    assert.strict.deepStrictEqual(tree(remote), ['.nojekyll', 'index.html'])
+                    assert.strict.deepStrictEqual(show(remote, 'index.html').toString(), v)
+                    assert.strict.deepStrictEqual(fs.readdirSync(proj).sort(), ['.git', 'docs'])
+                }
+                assert.strict.deepStrictEqual(nCommits(remote), 2)
+                assert.strict.deepStrictEqual(fs.readdirSync(dir).sort(), ['proj', 'remote.git'])
+            }
+        })
+
+        it('origin含雙引號、以-起首: 整段為一個位址交給git, 不可用即部署失敗(退出碼1), 暫存夾已清除', function() {
+            for (let url of ['./no "such" place', '-no-such-place']) {
+                let { proj } = mkProj({ 'docs/index.html': 'x' }, false)
+                git(['config', 'remote.origin.url', url], proj)
+                let r = deploy(proj)
+                assert.strict.deepStrictEqual(r.status, 1, r.stdout + r.stderr)
+                assert.strict.ok(r.stderr.includes('部署失敗'), r.stderr)
+                assert.strict.ok(r.stderr.includes(`'${url}'`), r.stderr) //git之訊息以整段位址稱呼
+                assert.strict.deepStrictEqual(fs.readdirSync(proj).sort(), ['.git', 'docs'])
+            }
+        })
+
+    })
+
 })

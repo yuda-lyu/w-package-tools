@@ -18,7 +18,7 @@ import { rejectWpt, wptError, isPathStr, snapOpt } from './wptCommon.mjs'
  *   3. 單 job 失敗回 { k, err }(err 為字串)→ 不炸批,主程序印錯後續跑。
  *   4. worker 載入 / init 失敗(import 錯、workerData 處理 throw)→ 整批 fail-fast 拋錯(不默跑)。
  *   5. worker 不得自行退出:整批完成前之任何退出(含 process.exit(0))、worker 建立失敗、結果反序列化失敗、job 無法結構化複製、cb 拋錯或回傳被拒之 Promise → 皆整批 fail-fast 拋錯並 terminate 全部 worker(不懸置、不遺留)。
- *      worker 只得送出第 2、3 條之訊息:非物件,或 k 不是 job 索引者 → 整批 fail-fast 拋錯(WPT_PARFOR_MESSAGE)。
+ *      worker 只得送出第 2、3 條之訊息,每個 job 一則:非物件,或 k 不是進行中(已派出而尚未回覆)之 job 索引者(含重複回覆) → 整批 fail-fast 拋錯(WPT_PARFOR_MESSAGE)。
  *   6. worker entry 須綁 parentPort.on('messageerror', (err) => { throw err }):job 於 worker 端反序列化失敗時該 job 不會送達、主程序無從得知,拋出即成 worker 未捕捉例外 → 經第 4、5 條之 error 路徑整批 fail-fast(帶原始錯誤);未綁者遇此情形整批懸置。
  *
  * 適用:CPU 密集的純計算(大量迴圈、數值運算、回測撮合),且工作可拆成多個彼此獨立的 job
@@ -66,6 +66,7 @@ async function parfor(fpWorker, jobs, opt = {}) {
     await new Promise((resolve, reject) => {
         let next = 0 //下一個待派 job 索引
         let done = 0 //已完成 job 數
+        let pending = new Set() //已派出而未收到結果之 job 索引, 收到其首則訊息即移除
         let settled = false
 
         //succeed、fail, 分為兩函數而不以錯誤值之真假判斷: cb可能以undefined、null等為拒絕原因, 仍為失敗; 只有首次有效, worker由最末之finally統一結束
@@ -83,8 +84,8 @@ async function parfor(fpWorker, jobs, opt = {}) {
             if (settled) {
                 return //整批已結束(含失敗)後陸續到達之結果略過, 不再呼叫 cb
             }
-            if (!Number.isInteger(m?.k) || m.k < 0 || m.k >= n) {
-                throw wptError('WPT_PARFOR_MESSAGE', 'invalid message from worker: must be an object with k, the index of a job')
+            if (!pending.delete(m?.k)) { //非物件、非索引、尚未派出或已收過結果之索引: 重複計入完成數即提早結束而漏結果, 尚未派出者之後仍會派出而重複計算
+                throw wptError('WPT_PARFOR_MESSAGE', 'invalid message from worker: must be an object with k, the index of a job in progress')
             }
             let bErr = typeof m.err === 'string'
             if (bErr) {
@@ -110,6 +111,7 @@ async function parfor(fpWorker, jobs, opt = {}) {
                 return //無新工作 → 閒置(等全部完成統一 terminate)
             }
             let k = next++
+            pending.add(k)
             try {
                 wk.postMessage({ k, job: jobs[k] })
             }

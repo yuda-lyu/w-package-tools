@@ -470,19 +470,49 @@ function addOuterWebWorkerCode(code, funNames, opt = {}) {
         `
     }
 
+    //bWaitEnd, 每次呼叫新建worker之nodejs產物, 失敗時等該worker結束才落定(帳本R42): 立即失敗之呼叫(如引數無法複製)快於worker結束, 不等則逐次await之呼叫端仍會累積未結束之worker; 瀏覽器之Worker.terminate無從得知何時結束, 不在此限
+    let bWaitEnd = opt.runin === 'nodejs' && (opt.type === 'function' ? opt.execFunctionByInstance : opt.execObjectFunsByInstance)
+
+    //cDefEnd、cRetEnd, terminate內回傳結束時機之程式碼, 供genCallOnce等worker結束(此類產物之nww不對外); 其餘產物之terminate無回傳值
+    let cDefEnd = bWaitEnd ? 'let pmEnd = ' : ''
+    let cRetEnd = bWaitEnd ? '\n                return pmEnd' : ''
+
+    //genCallOnce, 產生「新建worker、執行其函數、中止worker」之程式碼, call為執行之運算式
+    let genCallOnce = (call) => {
+        if (bWaitEnd) {
+            return `
+                let input = [...arguments]
+                let nww = wrapWorker()
+                let r
+                try {
+                    r = await ${call}
+                }
+                catch (err) {
+                    await nww.terminate() //失敗時等worker結束才落定
+                    throw err
+                }
+                nww.terminate() //每次執行完不論成功失敗都要中止worker
+                return r
+            `
+        }
+        return `
+                let input = [...arguments]
+                let nww = wrapWorker()
+                let r = await ${call}
+                    .finally(() => {
+                        nww.terminate() //每次執行完不論成功失敗都要中止worker
+                    })
+                return r
+        `
+    }
+
     //cwt
     let cwt = ''
     if (opt.type === 'function') {
         if (opt.execFunctionByInstance) {
             cwt = `
             ww = async function (){
-                let input = [...arguments]
-                let nww = wrapWorker()
-                let r = await nww.main(...input) //nww.main需跟cmain一致
-                    .finally(() => {
-                        nww.terminate() //每次執行完不論成功失敗都要中止worker
-                    })
-                return r
+                ${genCallOnce('nww.main(...input) //nww.main需跟cmain一致')}
             }
             `
         }
@@ -498,13 +528,7 @@ function addOuterWebWorkerCode(code, funNames, opt = {}) {
             ww = evem()
             for (let funName of ${cfns}) {
                 ww[funName] = async function () {
-                    let input = [...arguments]
-                    let nww = wrapWorker()
-                    let r = await nww[funName](...input)
-                        .finally(() => {
-                            nww.terminate() //每次執行完不論成功失敗都要中止worker
-                        })
-                    return r
+                    ${genCallOnce('nww[funName](...input)')}
                 }
             }
             `
@@ -710,10 +734,10 @@ function protectShell() {
                     bDead = true //中止後之新呼叫立即reject, 不得因worker已釋放而同步拋錯
                     errDead = 'worker has been terminated'
                 }
-                wk.terminate()
+                ${cDefEnd}wk.terminate()
                 wk = undefined
                 revokeUrlBlob() //未載入即中止時worker未及自行revoke(如引數無法複製而立即中止)
-                rejectPendings('worker has been terminated') //呼叫中之pending一併reject: 主動中止後worker不再回應, 不reject即永久懸置; 屬預期操作故不emit error
+                rejectPendings('worker has been terminated') //呼叫中之pending一併reject: 主動中止後worker不再回應, 不reject即永久懸置; 屬預期操作故不emit error${cRetEnd}
             }
             else {
                 emitError('worker has been terminated')
@@ -878,6 +902,7 @@ export default ww
  * 呼叫type='object'與工廠回傳物件之方法時以該物件為this，type='function'且execFunctionByInstance=true時this為undefined。
  * 設計限制：worker內之程式碼若自行註冊process之uncaughtException，或瀏覽器error事件呼叫preventDefault，錯誤不會使worker結束，呼叫將懸置；
  * 瀏覽器worker內以self.close()自行結束時外層無從得知，呼叫將懸置(nodejs之process.exit則以worker exit拒絕)。
+ * 每次呼叫新建worker者(execFunctionByInstance、execObjectFunsByInstance為true)於nodejs執行失敗時，待該次之worker結束後才拒絕，拒絕值為原錯誤；成功時不等待。
  * 建置期檢查：原始碼(含相依)不可使用import.meta.url(inner以eval或blob執行而無模組位置；只判斷存在之守衛不在此限)；runin為browser時inner不得引用外部模組(含Node內建模組與列於external者，瀏覽器worker內無require)；其餘同rollupFile。皆於建置即reject且不產出。
  *
  * @param {Object} opt 輸入設定物件

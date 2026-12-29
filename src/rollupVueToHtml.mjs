@@ -18,13 +18,57 @@ function globalRef(name) {
             //保留字, 不能直接寫名稱
         }
     }
-    return `window${name.split('.').map((s) => `[${JSON.stringify(s)}]`).join('')}`
+    return `window${name.split('.').map((s) => `[${JSON.stringify(s).replace(/</g, '\\x3C')}]`).join('')}` //<寫為跳脫碼, 字串值不變而不含</script>、<!--等會改變行內程式範圍之字樣(同genInlineScript, 帳本R35)
 }
 
 
-//encodeName, 檔名作為網址片段時, 只編碼會改變網址或屬性值意義之字元, 其餘(含中文)原樣
+//encodeName, 檔名作為網址片段時, 只編碼會改變網址或屬性值意義之字元(含冒號: 其前之文字會被當成協定), 其餘(含中文)原樣
 function encodeName(name) {
-    return name.replace(/[%#?&"<>\\\s]/g, encodeURIComponent)
+    return name.replace(/[%#?&"<>\\:\s]/g, encodeURIComponent)
+}
+
+
+//genAppHtml, 內部用(非公開API, 匯出供測試): 產生頁面內容; tarName為主檔名, hVue為載入vue之html, hApp為載入程式之html(null者為引用同目錄之js檔), 其餘同rollupVueToHtml之opt
+function genAppHtml({ tarName, htmlLang, title, head, newVue, hVue, hApp }) {
+    return `
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="${htmlLang}">
+<head>
+    <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, minimal-ui">
+    <meta http-equiv="X-UA-Compatible" content="ie=edge">
+    <title>${title}</title>
+
+${hVue}
+
+    ${head}
+
+    <!-- ${tarName.replace(/[<>]/g, encodeURIComponent)} -->
+    ${hApp ?? `<script src="${encodeName(tarName)}.umd.js?${Date.now()}"></script>`}
+
+</head>
+<body style="font-family:'Microsoft JhengHei','Avenir','Helvetica'; padding:0px; margin:0px;">
+
+    <div id="app">
+        <w-app></w-app>
+    </div>
+
+    <script>
+
+        //install app
+        Vue.component('w-app',${globalRef(tarName)})
+
+        //initialize
+        new Vue({
+            el: '#app',
+            ${newVue}
+        })
+
+    </script>
+
+</body>
+</html>
+`
 }
 
 
@@ -109,7 +153,7 @@ async function rollupVueToHtml(src = './src/App.vue', tar = './docs/examples/app
     
     <!-- vue -->
     <script src="https://cdn.jsdelivr.net/npm/vue@2.x/dist/vue.min.js"></script>`
-    let hApp = `<script src="${encodeName(tarName)}.umd.js?${Date.now()}"></script>`
+    let hApp = null
     if (bInline) {
         let codes = await rollupFiles(optRollup) //未給fdTar為回傳程式碼, 不清空亦不寫檔
         hVue = `    <!-- vue -->
@@ -118,45 +162,7 @@ async function rollupVueToHtml(src = './src/App.vue', tar = './docs/examples/app
     }
 
     //h
-    let h = `
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" lang="${htmlLang}">
-<head>
-    <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, minimal-ui">
-    <meta http-equiv="X-UA-Compatible" content="ie=edge">
-    <title>${title}</title>
-
-${hVue}
-
-    ${head}
-
-    <!-- ${tarName} -->
-    ${hApp}
-
-</head>
-<body style="font-family:'Microsoft JhengHei','Avenir','Helvetica'; padding:0px; margin:0px;">
-
-    <div id="app">
-        <w-app></w-app>
-    </div>
-
-    <script>
-
-        //install app
-        Vue.component('w-app',${globalRef(tarName)})
-
-        //initialize
-        new Vue({
-            el: '#app',
-            ${newVue}
-        })
-
-    </script>
-
-</body>
-</html>
-`
+    let h = genAppHtml({ tarName, htmlLang, title, head, newVue, hVue, hApp })
 
     //fsCreateFolder
     w.fsCreateFolder(fdTar)
@@ -172,4 +178,5 @@ ${hVue}
 }
 
 
+export { genAppHtml }
 export default rollupVueToHtml

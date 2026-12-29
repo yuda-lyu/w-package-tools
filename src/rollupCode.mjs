@@ -14,10 +14,10 @@ import { rejectWpt, rmTempFile, msgOptPath, snapOpt, readOptReplace, MSG_INVALID
  * @param {String} codeSrc 輸入程式碼字串
  * @param {Object} opt 輸入設定物件
  * @param {String} opt.name 輸入模組名稱字串
- * @param {String} [opt.formatIn='js'] 輸入待轉譯程式碼格式字串(即副檔名，只含英文字母與數字)，可選'js'、'mjs'，非此類者視為未給，預設'js'
+ * @param {String} [opt.formatIn='js'] 輸入待轉譯程式碼格式字串(即副檔名，只含英文字母與數字，至多16字)，可選'js'、'mjs'，非此類者視為未給，預設'js'
  * @param {String} [opt.formatOut='umd'] 輸入欲轉譯成js格式字串，可選'umd'、'iife'、'es'，預設'umd'
  * @param {String} [opt.targets='old'] 輸入轉譯等級字串，可選'new'、'old'，預設'old'
- * @param {String} [opt.runin='browser'] 輸入執行環境字串，可選'nodejs'、'browser'，預設'browser'
+ * @param {String} [opt.runin='browser'] 輸入執行環境字串，可選'nodejs'、'browser'，預設'browser'。供Node.js使用之套件應給'nodejs'；未給而產物引用Node內建模組且打包了依賴之瀏覽器版檔案者，建置完成後以console.warn印警告(不影響產物)
  * @param {Boolean} [opt.bNodePolyfill=false] 輸入轉譯是否自動加入Nodejs polyfill布林值，主要把Nodejs語法(例如fs)轉為瀏覽器端語法，預設false
  * @param {Boolean} [opt.bMinify=true] 輸入轉譯是否進行壓縮布林值，預設true
  * @param {Boolean} [opt.keepFnames=false] 輸入當轉譯需壓縮時，是否保留函數名稱布林值，預設false
@@ -55,9 +55,9 @@ async function rollupCodeAt(codeSrc, opt, internal = {}) {
         return rejectWpt('WPT_INVALID_NAME', msgOptPath('name'))
     }
 
-    //formatIn, 作為暫存檔之副檔名, 非英數字串者視為未給(K3)
+    //formatIn, 作為暫存檔之副檔名, 非至多16字之英數字串者視為未給(K3)
     let formatIn = opt.formatIn
-    if (typeof formatIn !== 'string' || !/^[a-z0-9]+$/i.test(formatIn)) {
+    if (typeof formatIn !== 'string' || !/^[a-z0-9]{1,16}$/i.test(formatIn)) {
         formatIn = 'js'
     }
 
@@ -75,11 +75,13 @@ async function rollupCodeAt(codeSrc, opt, internal = {}) {
 
     //runin
     let runin = _.get(opt, 'runin', null)
+    let bRuninDefault = false //是否未給(或給了非法值)而用預設者
     if (runin !== 'nodejs' && runin !== 'browser') {
         if (runin !== null) {
             console.log(`invalid runin[${runin}], set to 'browser'`) //未給即用預設browser, 給了非法值才提示
         }
         runin = 'browser'
+        bRuninDefault = true
     }
 
     //bNodePolyfill
@@ -136,9 +138,16 @@ async function rollupCodeAt(codeSrc, opt, internal = {}) {
         return rejectWpt('WPT_INVALID_REPLACE', MSG_INVALID_REPLACE)
     }
 
-    //fpSrc, 暫存檔; name只供辨識是哪一次建置, 其中不可作檔名之字元(分隔字元、冒號等)代以_並限長, 不影響模組名稱
-    let nameFile = [...name.replace(/[^\p{L}\p{M}\p{N}_$@.-]/gu, '_')].slice(0, 64).join('')
-    let fpSrc = path.resolve(cwd, `./temp-${w.genID()}-${nameFile}.${formatIn}`)
+    //fpSrc, 暫存檔; name只供辨識是哪一次建置, 其中不可作檔名之字元(分隔字元、冒號等)代以_, 至多64字且整個檔名不超過150位元組(檔案系統以位元組限長, 停於放不下之字元而不切斷), 不影響模組名稱
+    let head = `temp-${w.genID()}-`
+    let nameFile = ''
+    for (let s of [...name.replace(/[^\p{L}\p{M}\p{N}_$@.-]/gu, '_')].slice(0, 64)) {
+        if (Buffer.byteLength(`${head}${nameFile}${s}.${formatIn}`) > 150) {
+            break
+        }
+        nameFile += s
+    }
+    let fpSrc = path.resolve(cwd, `${head}${nameFile}.${formatIn}`)
 
     //把欲轉換之程式碼寫入檔案
     fs.writeFileSync(fpSrc, codeSrc, 'utf8')
@@ -170,7 +179,7 @@ async function rollupCodeAt(codeSrc, opt, internal = {}) {
     }
 
     //rollupFile
-    let code = await rollupFileAt(o, { cwd })
+    let code = await rollupFileAt(o, { cwd, name, bRuninDefault })
         .finally(async () => {
 
             //rmTempFile, 不論轉譯成功失敗都刪除檔案; 刪除失敗只留一行警告, 不印Error物件、不拋錯(帳本R20)

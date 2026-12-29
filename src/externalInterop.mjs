@@ -1,4 +1,5 @@
 import path from 'path'
+import { fileURLToPath } from 'url'
 import { isListedExternal } from './buildCheck.mjs'
 
 
@@ -86,16 +87,29 @@ function splitStatement(st, code, toId) {
 }
 
 
+//isOwnRuntime, 是否為本套件內附之執行碼(同資料夾之wpf*.umd.js, 由rollupParfor以絕對路徑引用): 產物須自含, 不得被呼叫端external之RegExp(如/node_modules/)比中其安裝位置而改為引用建置機之路徑(帳本R41)
+let fdOwn = path.dirname(fileURLToPath(import.meta.url))
+function isOwnRuntime(id) {
+    return path.isAbsolute(id) && /^wpf.*\.umd\.js$/.test(path.basename(id)) && path.relative(fdOwn, path.dirname(id)) === ''
+}
+
+
+//isPathRef, 是否為檔案位置(相對或絕對路徑)而非套件名稱
+function isPathRef(id) {
+    return /^\.{1,2}(?:[/\\]|$)/.test(id) || path.isAbsolute(id)
+}
+
+
 //genExternalInterop, 回傳{ plugin, external }: plugin須列於轉譯類外掛之後, external取代原陣列供rollup之inputOptions.external
-//  cfg: { external(呼叫端明列之external陣列), format(產出格式) }
+//  cfg: { external(呼叫端明列之external陣列), format(產出格式), bBare(為true時只比對套件名稱, 檔案位置一律不視為外部, 帳本R41) }
 function genExternalInterop(cfg) {
     let bPassthru = ['es', 'esm', 'module', 'system', 'systemjs'].includes(cfg.format) //此類格式保留匯入敘述, 由使用端之模組系統取預設匯出
-    let bByResolved = cfg.external.some((e) => e instanceof RegExp || path.isAbsolute(String(e))) //只有正規式與絕對路徑可能比中解析後之位置
+    let bByResolved = !cfg.bBare && cfg.external.some((e) => e instanceof RegExp || path.isAbsolute(String(e))) //只有正規式與絕對路徑可能比中解析後之位置
     let refs = new Map() //虛擬模組之識別字對其首個引用處{ source, importer, name, attributes }
     let resolved = new Map() //虛擬模組之識別字對外部模組之解析結果
 
     //external, 同原陣列之比對, 惟以函數給予時rollup不拿\0起首之虛擬識別字來比對: 未錨定之正規式(如/ext/)原會比中本檔與commonjs外掛之虛擬模組(如\0ext?commonjs-external), 產物即引用不存在之模組
-    let external = (id) => isListedExternal(id, cfg.external)
+    let external = (id) => !isOwnRuntime(id) && !(cfg.bBare && isPathRef(id)) && isListedExternal(id, cfg.external)
 
     //getExternalKey, 引用若為外部模組回傳其識別鍵, 否則回傳null
     async function getExternalKey(ctx, source, importer) {

@@ -10,10 +10,10 @@
 |---|---|---|
 | `rulebook.md`(本檔) | 總說明、分冊索引、已確立的單一擁有者、已知缺陷與限制 | 〈二、已確立的單一擁有者〉、〈四之一、缺陷〉、〈四之二、設計限制〉 |
 | `rulebook_inventory.md` | 各條之盤點指令、測試指令與現值(改動涉及某條時,動工前後各跑一次) | 〈盤點指令總表〉 |
-| `rulebook_worker.md` | 輸入空間之軸、worker 之監聽與終止、隔離、資源釋放、方法呼叫之 this、事件、parfor | 〈〇、輸入空間之軸〉、R1～R4、R7、R8、R10、R13、R34 |
-| `rulebook_bundle.md` | 補全解析、換行、名稱只作資料、建置期檢查、回傳程式碼模式、targets、引用類、import.meta、匯出形狀、建置機路徑、外部套件預設匯入、內嵌於 html、說明文件之記憶體、打包之 lodash | R5、R6、R11、R12、R14～R17、R29、R30、R32、R35～R37 |
+| `rulebook_worker.md` | 輸入空間之軸、worker 之監聽與終止、隔離、資源釋放、方法呼叫之 this、事件、parfor | 〈〇、輸入空間之軸〉、R1～R4、R7、R8、R10、R13、R34、R41、R42 |
+| `rulebook_bundle.md` | 補全解析、換行、名稱只作資料、建置期檢查、回傳程式碼模式、targets、引用類、import.meta、匯出形狀、建置機路徑、外部套件預設匯入、內嵌於 html、說明文件之記憶體、打包之 lodash、未給 runin 之警告 | R5、R6、R11、R12、R14～R17、R29、R30、R32、R35～R37、R43 |
 | `rulebook_option.md` | babel 轉譯隔離、`opt.replace`、公開入口之 opt 檢測、進入時取定工作目錄與輸入 | R25、R27、R33、R38 |
-| `rulebook_clean.md` | 清空失敗即錯誤、內附 wsemi 之取用、暫存檔清理留痕、路徑在基準夾內之判定、輸入檢測先於清空與來源重疊 | R18、R20、R26、R39 |
+| `rulebook_clean.md` | 清空失敗即錯誤、內附 wsemi 之取用、暫存檔清理留痕、路徑在基準夾內之判定、輸入檢測先於清空與來源重疊、輸出檔相同即拒 | R18、R20、R26、R39、R40 |
 | `rulebook_error.md` | 錯誤一律往外拋、`WPT_` 碼 | R9、R19 |
 | `rulebook_docs.md` | genDocsExams、genDocsDist、gh-pages、modifyReadme 與 API 標記區、動作檔 | R21、R23、R24、R22、R28、R31 |
 | `rulebook_test.md` | 測試須有哪些、e2e 落地映射 | 〈三、測試須有哪些〉、〈服務與 port〉、〈契約映射〉、〈案例〉、〈已知缺口〉 |
@@ -27,7 +27,10 @@
 
 | 決定 | 擁有者 | 備註 |
 |---|---|---|
-| 自有套件網址之樣式與 GitHub 擁有者之取得(R21、R22) | `src/ownPkg.mjs` 之 `newCdnUrlRegex()`、`getRepoOwner(pks)` | genDocsExams 與 modifyReadme 共用;新增 CDN 主機/形態只改此處;內部用,不入 jsdoc |
+| 自有套件網址之樣式、能否改寫之判定與 GitHub 擁有者之取得(R21、R22) | `src/ownPkg.mjs` 之 `newCdnUrlRegex()`、`parseCdnUrl(url, pkName, pth)`、`getRepoOwner(pks)` | genDocsExams 與 modifyReadme 共用;新增 CDN 主機/形態只改此處;內部用,不入 jsdoc |
+| 產物檔名(`<名稱>.<格式>.<副檔名>`)(R40) | `src/rollupFile.mjs` 之 `getOutName` | `rollupFileCore` 與 `rollupFiles` 之相撞檢查共用;`hookNameDist` 只在其內呼叫 |
+| 未給 `runin` 之警告(R43) | `src/browserFiles.mjs` 之 `genBrowserWarning` | 內部用,不入 jsdoc;只由 `rollupFileCore` 呼叫 |
+| 範例頁 `app.html` 之文字(R35 ⑥) | `src/rollupVueToHtml.mjs` 之 `genAppHtml` | 檔名之三種寫法(網址、行內程式、註解)只在其內 |
 | README API 標記區之辨識、公開函數之收集與表格產生(R28) | `src/readmeApi.mjs` 之 `applyReadmeApi` | 內部用(以 `//` 註解,不入 jsdoc);`modifyReadme` 只呼叫它 |
 | 範例頁之產製(R21) | `src/genDocsExams.mjs` 之 `genDocsExams` | 各套件 `toolg` 只呼叫它,不自寫複製與取代;**不複製 dist、不複製他自有套件**(他自有套件一律改寫為其 gh-pages 網址) |
 | 複製 `./dist/` 至 `./docs/dist/`(R24) | `src/genDocsDist.mjs` 之 `genDocsDist` | 各有 dist 之套件 `toolg/genDocsDist.mjs` 一行呼叫;dist 不存在或為空即拋錯;`bin/gh-pages.mjs` 與 `genDocsExams` 皆不複製 dist |
@@ -95,7 +98,7 @@
 | 宿主不得以 `--input-type=module` 啟動 | inner 以 `new Worker(code, { eval: true })` 執行,eval 字串預設以 CommonJS 解析,inner 依此設計使用 `require`(`src/rollupWorkerCore.mjs:73-79` 註解)。eval 字串之格式**與 package.json 之 type 無關,僅由 `--input-type` 決定**(2026-10-13 實測:cwd 在 `type:"module"` 目錄時 eval worker 內 `typeof require` 仍為 function;宿主帶 `--input-type=module` 時 worker 拋 `require is not defined in ES module scope`)。worker 預設繼承宿主 execArgv,故該啟動方式不支援(使用者 2026-10-13 裁示屬非設計之支援範圍) |
 | messageerror 整批 reject(R3 ⑤) | 無法得知失敗訊息屬哪個呼叫,持久與工廠模式同時進行中之其他呼叫一併 reject(可能其實已成功,含副作用者會被誤報失敗),其後到之回傳略過;序號法可精確歸屬但不實作(理由見 R3 ⑤) |
 | parfor 之 worker entry 未實作協定第 6 條 | job 於 worker 端反序列化失敗時整批懸置(主程序無從得知);實作者整批 fail-fast |
-| 專案路徑含 `$` 或單引號時,`rollupParfor` 之合併層無法載入內附檔 | 樣板以字串組成匯入路徑(排程第 1561 項;全庫 0 處呼叫 `rollupParfor`) |
+| `modifyReadme` 之 API 表,集中轉出之每個 API 各走訪一次來源模組(R28) | 走訪次數為匯出數與模組數之積:80 個匯出約 30 毫秒,8,000 個約 2 秒;自有套件至多數百個,不改(2026-12-29 pt1875,外審 D8) |
 | 無法複製之事件內容改發 error 事件 | 原事件不送達;呼叫端未監聽 error 時(eventemitter3 不拋)該說明亦遺失 |
 | worker 內使用者程式碼註冊 `process.on('uncaughtException')`,或瀏覽器 `error` 事件呼叫 `preventDefault`(S50) | 錯誤不會使 worker 結束,外層收不到 error/exit,呼叫懸置(nodejs、真 Chromium 實測)。inner 依 R2 刻意不註冊吞噬型監聽,outer 無逾時;JSDoc 載明 |
 | 瀏覽器 worker 內以 `self.close()` 自行結束(S51) | 瀏覽器無 exit 事件,外層無從得知,呼叫懸置;nodejs 之 `process.exit` 則以 `worker exit, code[n]` reject(兩端不對稱);JSDoc 載明 |

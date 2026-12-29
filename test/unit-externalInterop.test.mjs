@@ -240,6 +240,12 @@ describe('unit-externalInterop', function() {
                 })
             }
         }
+        it('使用端自己之檔名為wpf*.umd.js者: 不當成本套件之內附執行碼, 正規式比中其位置即為外部(帳本R41)', async function() {
+            fs.writeFileSync(path.join(fdRel, 'lib/wpf-user.umd.js'), `module.exports = function () { return 'user' }\n`, 'utf8')
+            fs.writeFileSync(path.join(fdRel, 'main.mjs'), `import X from './lib/wpf-user.umd.js'\nexport default () => X()\n`, 'utf8')
+            let code = await build('main.mjs', 'cjs', [/rel[\\/]lib[\\/]wpf-user/], { fdSrc: fdRel, globals: {} })
+            assert.ok(/require\('\.\/lib\/wpf-user\.umd\.js'\)/.test(code), code)
+        })
     })
 
     describe('使用端再以rollup＋commonjs打包本產物: 預設匯出函數之靜態成員仍在', function() {

@@ -161,7 +161,31 @@ Add one line to `plugins` in `.jsdoc`:
 ```
 Measured with 560 links on a page of 3.6 million characters: 4.2 GB without the plugin, 0.8 GB with it.
 
+## Folders that are emptied (`rollupFiles`, `rollupVueToHtml`)
+`rollupFiles` with `fdTar`, and `rollupVueToHtml` without `bInline: true`, delete everything in the output folder before they build. Keep your source files outside that folder:
+- A source file that is given to the function and is inside the output folder is refused with `WPT_CLEAN_FOLDER`, and nothing is deleted.
+- Files that a source file imports, directly or through other files, are not checked. When such a file is inside the output folder, it is deleted and the build fails.
+
+## Building a package for Node.js (`opt.runin`)
+`opt.runin` is `'browser'` when it is not given, and then a dependency that has a separate version for browsers is bundled in that version. A package that runs in Node.js should give `runin: 'nodejs'`. `rollupFile`, `rollupFiles` and `rollupCode` print one line starting with `warning:` after the build when `runin` is not given, the output imports built-in modules of Node.js, and it contains the browser version of a dependency; the line has the names of these dependencies. The output is not changed. Give `runin: 'browser'` when the package is only for browsers, and the line is not printed.
+
 ## Breaking changes
+
+### Output files with the same name, indexes sent to parfor, and version numbers in the README (versions later than 1.1.46)
+- `rollupFiles`: when two entries of `fns` give the same output file, it rejects with `WPT_DUPLICATE_OUTPUT` before `fdTar` is emptied. The message has the names of the entries, and `err.duplicates` has them as an array of groups. Names that differ only in upper and lower case count as the same on every platform, and so does an entry that is listed twice. Before, the later file replaced the earlier one and the call was successful. Rename one of the source files, or give different names by `hookNameDist`. `hookNameDist` is still called once for each entry, but for all entries before `fdTar` is emptied. `rollupFile` is not affected.
+- `parfor`: the `k` that a worker sends must be the index of a job that was sent to a worker and has no result yet. A second result for the same index, or a result for a job that was not sent, makes it reject with `WPT_PARFOR_MESSAGE`. Before, it was counted as a finished job, and other results could be missing. The message now ends with `the index of a job in progress`. A worker must send exactly one result for each job.
+- `rollupParfor`: `external` and `globals` now also apply to the last step, which puts the worker and the code around it in one file. Before, the packages of `external` were bundled in that step. If you give `external`, the packages must now be available where the output runs. The output is the same when neither is given.
+- `rollupParfor`: the code that it adds to the output is always taken from the folder of this package. Before, a file with the same name in the working directory was used instead, and a build in a folder where this package was not installed failed. The path of the project can now have `$` and quotes.
+- Products of `rollupWorker` and `rollupWorkerCore` with `runin: 'nodejs'` or `'both'` that start a new worker for each call (`execFunctionByInstance: true`, `execObjectFunsByInstance: true`): when a call fails in Node.js, its promise rejects with the same error as before, but after the worker has ended. Before, workers that had not ended piled up when many calls failed one after another. Rebuild the package to get it. Nothing changes for calls that succeed, for the other modes and for browsers.
+- `rollupFile`, `rollupFiles` and `rollupCode`: a new line starting with `warning:` can be printed when `runin` is not given, see [Building a package for Node.js](#building-a-package-for-nodejs-optrunin).
+- `modifyReadme`: only `<name>@x.y.z` with three numbers and the exact name of the package gets the new version number. Before, texts such as `<name>@2026-01-02`, and the names of other packages that end with the name of this package, were changed too.
+- `modifyReadme`: a CDN url under `/dist/` that is not a plain file path (with `..`, an empty part, a backslash or `%2F`), has a template placeholder, or can not be decoded, is kept and gives a warning, the same as `genDocsExams`. Before, it was changed. When the owner of the repository is unknown, the warning is given only when there is a url that would be changed.
+- `genDocsExams`: an absolute path in `files` that is inside `fdSrc` now gives the same result as its relative path. Before, it failed.
+- Example pages made from a `.vue` file: only the outermost `<template>` is used, also when `<script>`, `<style>` or a comment contains `</template>`. A file without a `<template>`, or whose `<template>` has attributes or no end tag, gives an error with the code `WPT_NO_TEMPLATE` (before, a `TypeError`).
+- `rollupVueToHtml`: the page also works when the name of `tar` has a `:`, `<` or `>`.
+- `rollupCode`: the temporary file name is limited to 150 bytes, so a long `name` with non-English characters no longer fails. A `formatIn` longer than 16 characters is treated as not given.
+- `bNodePolyfill`: on Windows, the path of the working directory is compared without regard to upper and lower case. Before, nothing was filled in when it was written differently, such as `c:\work` and `C:\work`.
+- The `gh-pages` command runs git directly, without a shell. The path of the project and the url of the remote can have spaces, `$`, `%`, `&` and quotes.
 
 ### Inputs are checked before a folder is emptied, and failures of parfor (versions later than 1.1.45)
 - `rollupFiles`: `fns` must be a non-empty string, or a non-empty array of non-empty strings, otherwise it rejects with `WPT_INVALID_FNS`. Every source file must exist (`WPT_INVALID_FDSRC`, `WPT_INVALID_FPSRC`), and none of them may be inside `fdTar` (`WPT_CLEAN_FOLDER`). All of this is checked before `fdTar` is emptied. Before, `fdTar` was emptied first, and an empty array emptied it and resolved to `[]`. If your list of files can be empty, check it before the call.

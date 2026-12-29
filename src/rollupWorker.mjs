@@ -71,6 +71,7 @@ function mergeCore(runin, fpSrcNW, fpSrcWW) {
  * 呼叫type='object'與工廠回傳物件之方法時以該物件為this，type='function'且execFunctionByInstance=true時this為undefined。
  * 設計限制：worker內之程式碼若自行註冊process之uncaughtException，或瀏覽器error事件呼叫preventDefault，錯誤不會使worker結束，呼叫將懸置；
  * 瀏覽器worker內以self.close()自行結束時外層無從得知，呼叫將懸置(nodejs之process.exit則以worker exit拒絕)。
+ * 每次呼叫新建worker者(execFunctionByInstance、execObjectFunsByInstance為true)於nodejs執行失敗時，待該次之worker結束後才拒絕，拒絕值為原錯誤；成功時不等待。
  * 建置期檢查：原始碼(含相依)不可使用import.meta.url(inner以eval或blob執行而無模組位置；只判斷存在之守衛不在此限)；runin為browser時inner不得引用外部模組(含Node內建模組與列於external者，瀏覽器worker內無require)；其餘同rollupFile。皆於建置即reject且不產出。
  *
  * @param {Object} opt 輸入設定物件

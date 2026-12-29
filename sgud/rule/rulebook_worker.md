@@ -132,7 +132,7 @@
 
 ### R8 src/parfor.mjs:任何 worker 異常一律整批 fail-fast,不懸置、不遺留
 
-- **規則**:整批完成前之任何異常——worker error、任何 exit(**含 code 0**)、worker 建立失敗、messageerror、job 無法結構化複製(postMessage 同步拋錯)、`cb` 拋錯或回傳被拒之 Promise、worker 送來非協定之訊息(非物件,或 `k` 不是 job 索引;`WPT_PARFOR_MESSAGE`)——一律經 `fail(err)` 以該錯誤 reject,並 terminate 全部已建 worker;建立迴圈每輪先查 settled;settle 後陸續到達之結果略過(不再呼叫 `cb`),尚在進行之 `cb` 其後被拒亦已有處理者,不成為未處理之拒絕。單 job 失敗(worker 回 `{k, err}`)不在此列,維持記錄後續跑,`results` 該項為 `undefined`(不是缺項)。
+- **規則**:整批完成前之任何異常——worker error、任何 exit(**含 code 0**)、worker 建立失敗、messageerror、job 無法結構化複製(postMessage 同步拋錯)、`cb` 拋錯或回傳被拒之 Promise、worker 送來非協定之訊息(非物件,或 `k` 不是已派出而未完成之 job 索引:已收過結果者、未派出者、範圍外者皆是〔晚於 1.1.46,原只查範圍〕;`WPT_PARFOR_MESSAGE`)——一律經 `fail(err)` 以該錯誤 reject,並 terminate 全部已建 worker;建立迴圈每輪先查 settled;settle 後陸續到達之結果略過(不再呼叫 `cb`),尚在進行之 `cb` 其後被拒亦已有處理者,不成為未處理之拒絕。單 job 失敗(worker 回 `{k, err}`)不在此列,維持記錄後續跑,`results` 該項為 `undefined`(不是缺項)。
 - **`cb` 一律 await**(晚於 1.1.45;同 R4、wsemi 之 parfor 類函數):`cb` 完成才計該 job 完成並派下一個工作給該 worker,故同時進行之 `cb` 數不超過 `takeLimit`。
 - **落定時全部 worker 已結束**(晚於 1.1.45):resolve 與 reject 皆先等全部 `terminate()` 完成。
 - **單一擁有者**:`src/parfor.mjs` 之 `succeed`、`fail` 只決定結果,其後之 `finally` 為唯一之 terminate 點。
@@ -140,7 +140,28 @@
 - **未實作協定第 6 條之 entry**:遇此情形整批懸置(設計限制,見四之二)。不採「函式庫自帶 bootstrap 代綁」:會改變 worker 之載入方式(argv、錯誤堆疊),且下游零引用 src/parfor.mjs。
 - **單 job 失敗之記錄**:以 `console.error` 輸出(診斷走 stderr,同 R2)。
 - **對稱**:與 rollupWorkerCore 之 R3 ①(非主動 exit 含 0 皆為異常)、rollupParfor 之 R4(cb 錯誤傳染至 parfor)一致;job 之傳輸失敗不論於哪一端偵測(宿主端 postMessage 同步拋錯、宿主端 messageerror、worker 端 messageerror)皆整批 fail-fast,與協定第 5 條一致。
-- **測試**:`test/parfor.test.mjs` 之「worker 載入失敗」與 2026-10-13 新增 5 條(中途 exit(0)、cb 拋錯、job 不可複製、第 2 個 worker 建立失敗時已建者被 terminate 且失敗後不再呼叫 cb、job 於 worker 端反序列化失敗依協定第 6 條 fail-fast);fixture `test/fixtures/parfor_worker.mjs` 實作協定第 6 條(`msgerr` job 以計時器發出 messageerror 模擬)。 整批落定(等 worker 結束、async 之 `cb`、非協定訊息、`jobs` 取定、`results` 無缺項)見 `test/unit-parforSettle.test.mjs`(10 案)。
+- **測試**:`test/parfor.test.mjs` 之「worker 載入失敗」與 2026-10-13 新增 5 條(中途 exit(0)、cb 拋錯、job 不可複製、第 2 個 worker 建立失敗時已建者被 terminate 且失敗後不再呼叫 cb、job 於 worker 端反序列化失敗依協定第 6 條 fail-fast);fixture `test/fixtures/parfor_worker.mjs` 實作協定第 6 條(`msgerr` job 以計時器發出 messageerror 模擬)。 整批落定(等 worker 結束、async 之 `cb`、非協定訊息〔含重複、未派出之索引〕、`jobs` 取定、`results` 無缺項)見 `test/unit-parforSettle.test.mjs`(15 案)。
+
+### R41 rollupParfor:內附執行碼取自本套件之位置,合併層沿用呼叫端之 external、globals
+
+(2026-12-29 pt1875 新增,晚於 1.1.46;外審 D4、D5.)
+
+- **規則**:
+  1. 產物所打包之內附執行碼(`wpf_pmSeries.umd.js`、`wpf.umd.js`)以本模組自己之位置(`import.meta.url`)取得,不看工作目錄:專案之 `src` 內另有同名檔者不被採用,本套件不在工作目錄之 `node_modules` 者照常建置.路徑以 `JSON.stringify` 寫入中介程式碼,可含空白、`$`、單引號.
+  2. 合併層(把 parforCore 之 worker 產物與 parfor 外層打包成一檔者)之 `external`、`globals` 為內建之 `worker_threads` 併入呼叫端所給者;呼叫端給了而非陣列、非物件者視為未給.未給者產物不變.
+  3. 合併層之檔案引用(絕對路徑、`./`、`../`)只有內附執行碼與暫存檔,一律打包:`external` 之 RegExp 只以引用寫法比對套件名,不比檔案位置(`rollupFileCore` 之內部參數 `bExternalBare`).worker 層照既有之比對方式,但內附之 `wpf*.umd.js` 不因 `external` 而成為外部引用(`externalInterop.mjs` 之 `isOwnRuntime`);RegExp 比中該層之進入檔(中介檔名 `temp-<id>-parforCore-src.mjs`)者同 `rollupFile` 之入口被比中,以 rollup 之 `UNRESOLVED_ENTRY` 失敗.
+- **理由**:原以「工作目錄有同名檔即用它」取得,同一專案由不同目錄執行得不同產物;合併層原只列 `worker_threads`,worker 層已留為外部引用之套件於此又被打包,`external` 等於沒有作用.
+- **站點**:`src/rollupParfor.mjs` 之 `fpWpfPmSeries`、`fpWpf`、末段 `rollupFileAt`;`src/externalInterop.mjs` 之 `isOwnRuntime`、`isPathRef`(皆已套).`src/rollupWorkerCore.mjs` 之 `wpf_evEmit.umd.js` 本即以自己之位置取得並以文字內嵌(R34).其他以工作目錄組路徑者皆為使用端之檔.
+- **測試**:`test/unit-parforBundle.test.mjs`(6 案;產物之外部引用除外層外,另解開 base64 檢查其內之 worker 程式碼)、`test/unit-externalInterop.test.mjs` 之「使用端自己之檔名為 wpf*.umd.js 者」.
+
+### R42 worker 產物:每次呼叫新建 worker 之 nodejs 產物,失敗時等該 worker 結束才落定
+
+(2026-12-29 pt1875 新增,晚於 1.1.46;外審 D6.)
+
+- **規則**:每次呼叫新建 worker 之 nodejs 產物(`type: 'function'` 而 `execFunctionByInstance: true`,或 `type: 'object'` 而 `execObjectFunsByInstance: true`),呼叫失敗(函數拋錯、worker 崩潰、建立失敗、引數無法複製)時,先等該次之 worker 結束(`await terminate()`)才以原錯誤拒絕;成功者照舊不等,只多佔一個行程內之收尾.瀏覽器產物(`terminate` 為同步)、持久與工廠模式之模板文字不變;公開之 `terminate` 仍無回傳值.
+- **理由**:失敗快於 worker 之結束,呼叫端逐一 `await` 而失敗時,尚未結束之 worker 隨次數累積.改前連續 8、32、64 次快速失敗,同時存在之 worker 最多 8、32、64 個(每個約數 MB);改後 500 次最多 1 個.成功路徑量得至多 2 個,不必等.
+- **站點**:`src/rollupWorkerCore.mjs` 之 `bWaitEnd`(唯一判定)、`genCallOnce`、`terminate`(已套).`src/parfor.mjs` 本即於落定前等全部 worker 結束(R8).
+- **測試**:`test/unit-workerEnd.test.mjs`(崩潰、拋錯、建立失敗、成功、工廠模式).
 
 ### R10 瀏覽器端 worker 資源於任何終止路徑皆釋放(blob URL 與執行緒)
 

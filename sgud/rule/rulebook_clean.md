@@ -139,4 +139,17 @@
 | `src/cleanFolder.mjs` | 沒有來源可查;保護依 R18 |
 
 - **刻意之界限**:工作目錄本身為連結而未給 `fdSrc` 者,不檢查 `./` 是否為資料夾(內附 wsemi 之 `fsIsFolder` 對連結回 `false`),只查來源檔是否存在.
-- **測試**:`test/unit-inputBeforeWrite.test.mjs`、`test/unit-genDocsExams.test.mjs`〈重疊〉各案、`test/unit-rejectShape.test.mjs` 站點 29、51、52.
+- **來源所匯入之檔不檢查**:`rollupFiles` 只查 `fns` 各檔本身是否在輸出夾內;入口直接或間接匯入之檔放在其中者,清空後即不存在而建置失敗.要查全部匯入須先打包一次,故不查,改於 README 與 JSDoc 寫明不得如此放置(2026-12-29 pt1875 裁定;外審 D1).
+- **測試**:`test/unit-inputBeforeWrite.test.mjs`、`test/unit-genDocsExams.test.mjs`〈重疊〉各案、`test/unit-rejectShape.test.mjs` 站點 29、51、52、54.
+
+### R40 rollupFiles:輸出檔相同即拒,先於清空
+
+(2026-12-29 pt1875 新增,晚於 1.1.46;外審 D2、D7.)
+
+- **規則**:
+  1. 給定 `fdTar` 時,清空與建置之前先以 `getOutName`(`src/rollupFile.mjs`,`rollupFileCore` 同用)算出每個入口之輸出檔;有相同者(不分大小寫,各平台一致)即以 `WPT_DUPLICATE_OUTPUT` 拒絕,訊息列出相撞之入口名,`err.duplicates` 為其分組.同一檔名列兩次者亦同.
+  2. 算得之名稱交給單檔建置沿用(內部參數 `internal.out`),故 `hookNameDist` 每個入口只呼叫一次,其拋錯先於清空.
+  3. 交給單檔建置之 `opt` 不含 `fns`(每檔各複製一次即隨入口數平方成長).
+- **不適用**:`rollupFile` 單檔(覆寫既有檔為正常用法);未給 `fdTar` 者(各自回傳程式碼);`rollupVueToHtml` 只有一個入口.
+- **理由**:原由後寫者覆蓋先寫者而整批仍成功,少一個輸出檔而沒有訊息;不分大小寫,因兩檔名只差大小寫時在 Windows 為同一檔,而在他平台為兩檔.
+- **測試**:`test/unit-outputNames.test.mjs`、`test/unit-rejectShape.test.mjs` 站點 54.

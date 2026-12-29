@@ -54,7 +54,7 @@
 - **理由**:原回傳模式以 `bundle.write` 寫 `./temp-<id>` 再讀回,bSourcemap 預設 true 時遺留 `temp-<id>.map`,回傳碼末行指向已刪之暫存檔;行程中止於寫後讀前則主檔亦遺留;cwd 唯讀即失敗;給了 fdTar 而不可用時靜默改走回傳模式(呼叫端以為已寫檔,等同吞錯,全庫連動時會帶舊產物發布)。對標:rollup `generate`、esbuild `write:false` 皆於記憶體產出。
 - **站點**:`src/rollupFile.mjs` 之 `rollupFileCore`(fdTar 之建立、`generate` 與守門、`write`)、`findFpSrc`(fdSrc、fn、fpSrc)、`rollupFile`(公開)與 `rollupFileAt`、`rollupFileCore`(內部,R12、R38)之分工;`src/rollupCode.mjs`、`src/rollupParfor.mjs` 明給 `fdTar: null`;`src/rollupFiles.mjs` 逐檔呼叫 `rollupFileAt`,未給 fdTar 即回傳模式(皆已套)。
 - **建立 fdTar 之時點**(晚於 1.1.45):來源檔、`replace`、檔名回呼皆通過之後(R39)。
-- **殘餘(設計事實,見四之二)**:rollupCode 仍把輸入寫成 cwd 暫存檔(`./temp-<id>-<name>.js`,供合併碼之相對路徑解析,finally 刪除);rollupFile 恆讀 cwd 之 `package.json`(banner 用)。暫存檔名之 `name` 中不宜作檔名之字元一律換為 `_` 且至多 64 字,`formatIn` 不是英數字者視為未給(`js`);不影響產物(晚於 1.1.45)。
+- **殘餘(設計事實,見四之二)**:rollupCode 仍把輸入寫成 cwd 暫存檔(`./temp-<id>-<name>.js`,供合併碼之相對路徑解析,finally 刪除);rollupFile 恆讀 cwd 之 `package.json`(banner 用)。暫存檔名之 `name` 中不宜作檔名之字元一律換為 `_` 且至多 64 字,`formatIn` 不是英數字者視為未給(`js`);不影響產物(晚於 1.1.45)。整個檔名(含 `temp-`、id 與副檔名)至多 150 位元組(UTF-8),逐字累加而不切斷字元;`formatIn` 至多 16 字,超過者視為未給(晚於 1.1.46;檔案系統之檔名上限以位元組計,64 個多位元組字元即逾 255;測試 `test/unit-outputNames.test.mjs`)。
 - **測試**:`test/unit-rollupFileReturnCode.test.mjs`「rollupFile回傳程式碼模式」11 條(format es/umd/iife/cjs × bSourcemap 未給/false/true/'inline':cwd 不新增、無指向檔案之 sourceMappingURL、與寫檔模式逐位元組相同;同 cwd 並發 3 個;.vue;bMinify false＋css;建置失敗;format 不支援;rollupFiles 未給 fdTar;rollupWorkerCore bReturnCode),「產製路徑不可用即reject」中 fdTar 為檔案、fdTar 上層為檔案、fdSrc 非資料夾、rollupParfor 帶 fdTar 4 條。每案於 `test/_tmp/rollupFileReturnCode/<案>/` 之隔離 cwd 以乾淨子程序執行(cwd 之副作用不可在 mocha 行程內量測)。③之守門於現行外掛組合不可達(回傳模式 sourcemap 恆 false、postcss 為注入、`inlineDynamicImports:true`),無測試;觸發條件以探測證之(rollup 3.30.0:sourcemap true 時 generate 產出 chunk＋`.map` asset,外掛 emitFile 時產出 chunk＋asset)。
 
 ### R15 targets 依值生效、預設產物不變;rollupCode 不改寫呼叫端之 opt
@@ -107,7 +107,7 @@
 - **作法與理由**:
   - ① vue(`src/rollupVue.mjs`):rollup-plugin-vue 5.1.9 預設(非 production)之 scopeId 為 hash(完整路徑+原始碼);樣式 map 之 sources 為完整路徑並含整份 sfc 原始碼而嵌入產物;`<style module>` 類名以相對 cwd 之資料夾組成(跨磁碟機即完整路徑)。以外掛正式選項處理:`beforeAssemble` 移除樣式 map、scopeId 改為 sha256(檔名、原始碼、編譯後之模板與樣式〔不含舊 id〕);`style.postcssModulesOptions.generateScopedName` 改為「檔名-類名-雜湊」。檔名與原始碼由包住 `transform` 之 `AsyncLocalStorage` 帶入(多檔並行轉譯各自獨立)。script 之 `needMap` 保留,產物 `.map` 之 sources 不變(壓縮產物只有 mappings 隨內容改變)。
   - **scopeId 不可只取檔名+原始碼**(該外掛 production 時之取法):`<style src>`、`<template src>` 之內容不在原始碼內,兩元件 sfc 逐字相同時同 id,樣式注入器依 id 去重,後者之樣式不被注入。
-  - ② bNodePolyfill(`src/rollupNodePolyfills.mjs`):原外掛以 baseDir '/' 算 `__dirname`、`__filename`,得建置機路徑(去磁碟代號、反斜線未跳脫而值毀損),其虛擬模組 id 為隨機字串並寫入 `.map` 之 sources。改為相對 cwd 之 posix 路徑(`JSON.stringify` 跳脫)、id 由相對路徑決定、不入 sources;`__filename` 沿用原外掛行為(值同 `__dirname`)。注入範圍(cwd 之 `node_modules` 內之 `.js`)由包裝以字串前綴判定(2026-12-28 排程第 1743 項;R38):原外掛以 glob 判定,資料夾路徑含圓括號、大括號時被當成樣式語法而完全不注入。
+  - ② bNodePolyfill(`src/rollupNodePolyfills.mjs`):原外掛以 baseDir '/' 算 `__dirname`、`__filename`,得建置機路徑(去磁碟代號、反斜線未跳脫而值毀損),其虛擬模組 id 為隨機字串並寫入 `.map` 之 sources。改為相對 cwd 之 posix 路徑(`JSON.stringify` 跳脫)、id 由相對路徑決定、不入 sources;`__filename` 沿用原外掛行為(值同 `__dirname`)。注入範圍(cwd 之 `node_modules` 內之 `.js`)由包裝以字串前綴判定(2026-12-28 排程第 1743 項;R38):原外掛以 glob 判定,資料夾路徑含圓括號、大括號時被當成樣式語法而完全不注入。win32 之比對不分大小寫(晚於 1.1.46;工作目錄之大小寫依啟動方式而異,與模組識別字不同時原本一個都不注入而不報錯),其餘平台照字面。
   - ③ `.map` 之 sources(`src/rollupFile.mjs` 之 `sourcemapPathTransform`):來源與輸出分屬不同根(跨磁碟機)時 rollup 只能給完整路徑,改只留檔名;相對路徑者原樣。
 - **站點全集**(產生產物之路徑皆經 `rollupFileCore`;`rollupFiles`、`rollupVueToHtml` 經 `rollupFile`):
 
@@ -154,7 +154,7 @@
   5. 正規式之 `external` 只比中套件之 `import` 入口路徑而 `require` 入口在他處者(雙入口套件),不經虛擬模組而得整體(同已發布版)。
   6. 被打包之 CommonJS 以**相對路徑** `require` 外部檔者,產物內為建置機之絕對路徑(commonjs 外掛之既有行為,已發布版亦同,不屬本規則)。
 - **盤點指令**:見頂部表 R32 三列。
-- **測試**:`test/unit-externalInterop.test.mjs`(172 案):外部套件之形狀(純 ESM 之函數與類別、`module.exports = 函數`、`__esModule`＋`default`、`__esModule` 而無 `default`、函數另掛 `default`、帶 `__esModule` 之函數)× umd/cjs,於 Node `require` 產物後實際呼叫;各預設寫法、具名、命名空間、並列;同一外部並存預設匯入與被打包之 CommonJS `require`(字串、錨定與未錨定之正規式、帶 `g` 者;預設匯入未被使用者);相對與絕對路徑之外部(外部、引用處各在子夾);rollup＋commonjs 之使用端打包後靜態成員仍在;循環引用之延後取值;sourcemap 之列欄;未使用者移除;umd/iife 全域變數、amd;各產出 API;無預設匯入者逐位元組相同。
+- **測試**:`test/unit-externalInterop.test.mjs`(173 案):外部套件之形狀(純 ESM 之函數與類別、`module.exports = 函數`、`__esModule`＋`default`、`__esModule` 而無 `default`、函數另掛 `default`、帶 `__esModule` 之函數)× umd/cjs,於 Node `require` 產物後實際呼叫;各預設寫法、具名、命名空間、並列;同一外部並存預設匯入與被打包之 CommonJS `require`(字串、錨定與未錨定之正規式、帶 `g` 者;預設匯入未被使用者);相對與絕對路徑之外部(外部、引用處各在子夾);rollup＋commonjs 之使用端打包後靜態成員仍在;循環引用之延後取值;sourcemap 之列欄;未使用者移除;umd/iife 全域變數、amd;各產出 API;無預設匯入者逐位元組相同。
 
 ### R35 程式碼內嵌於 html:以明文置於 script 標籤,改寫會改變標籤結束判定之字樣
 
@@ -166,10 +166,10 @@
   3. 改寫後以 `vm.Script` 只編譯不執行.不過者,正規式之否定後查 `(?<!--` 改寫為 `(?<!\x2D-` 再試一次(「`<`」為語法之一部分);該寫法於字元集合內會改變範圍,故不作為第一選擇.仍不過即拋 `WPT_INLINE_SCRIPT`,不產出.
   4. 含 NUL 或不成對代理字元者拒收:寫檔或瀏覽器解析 html 時會被換成其他字元.
   5. `rollupVueToHtml` 之 `bInline` 為 `true` 時只寫一個 html,不清空所在目錄;未給或非 `true` 者產物不變.
-  6. `rollupVueToHtml` 之 `tar` 只去最後一個副檔名(`my.app.html` → `my.app.umd.js`),不在第一個 `.` 截斷;檔名不是 JavaScript 識別字時,頁面以 `window["<名稱>"]` 取元件(含點者依 umd 之掛載方式逐段取),是識別字者頁面內容不變;頁面引用程式檔之網址只編碼會改變網址或屬性值意義之字元(晚於 1.1.45)。去副檔名後為空或以 `.` 起首者拒絕(`WPT_INVALID_FPTAR`)。
+  6. `rollupVueToHtml` 之 `tar` 只去最後一個副檔名(`my.app.html` → `my.app.umd.js`),不在第一個 `.` 截斷;檔名不是 JavaScript 識別字時,頁面以 `window["<名稱>"]` 取元件(含點者依 umd 之掛載方式逐段取),是識別字者頁面內容不變;頁面引用程式檔之網址只編碼會改變網址或屬性值意義之字元(晚於 1.1.45;含 `:`,否則以「字母加冒號」起首之檔名被當成協定,晚於 1.1.46)。檔名於行內程式中之「`<`」寫為 `\x3C`,於註解中之「`<`」「`>`」以實體表示,不提前結束標籤或註解(晚於 1.1.46)。去副檔名後為空或以 `.` 起首者拒絕(`WPT_INVALID_FPTAR`)。頁面文字由 `src/rollupVueToHtml.mjs` 之 `genAppHtml` 單一處組成。
 - **已知限制**:`String.raw` 與 `RegExp` 之 `source` 讀得出 `\x3C`;`head`、`globals`、`external` 所引用之檔案由使用端自行內嵌;嚴格之 CSP(禁止 inline script)頁面不適用.
 - **盤點**:`git grep -nE "data:text/javascript|<script" -- src ':!src/*.umd.js'`(worker 之 `data:` 網址為另一用途,網址短且不掛頁面事件).
-- **測試**:`test/unit-inlineScript.test.mjs`(9 案,含固定種子 3000 組隨機字樣之對拍)、`test/e2e-inlineHtml.test.mjs`(真瀏覽器以 `file://` 開啟,含「只處理 `</script`」之對照;另以 8 種檔名 × 內嵌與否各載入一次).
+- **測試**:`test/unit-inlineScript.test.mjs`(9 案,含固定種子 3000 組隨機字樣之對拍)、`test/e2e-inlineHtml.test.mjs`(真瀏覽器以 `file://` 開啟,含「只處理 `</script`」之對照;另以 8 種檔名 × 內嵌與否各載入一次);檔名含 `:`、`<`、`>` 者(Windows 不能建立)以 `test/unit-vuePage.test.mjs` 對 `genAppHtml` 之輸出驗.
 
 ### R36 產生說明文件之記憶體用量:jsdoc 之標籤替換不得留住整頁內容
 
@@ -197,3 +197,15 @@
 - **已知限制**:CommonJS 版之 `lodash` 經 commonjs 外掛打包者不在此內(自有套件只有 w-auto-sequelize 使用,且其不複製 `Buffer`).lodash 不支援之型別(`BigInt64Array` 於最外層得空物件)照舊.
 - **盤點**:`git grep -n "typeof exports" -- src`(本庫自己之產碼模板除外,不得另有判斷 lodash 環境之處);lodash-es 升版後以 `grep -l "typeof exports" node_modules/lodash-es/*.js` 核對仍為上列三檔.
 - **測試**:`test/unit-lodashPatch.test.mjs`(9 案:umd、cjs × 壓縮與否於 Node 載入,各函數之結果與原始碼形式逐項相同;瀏覽器環境;不印警告;使用者程式碼不受影響;不增列).對 1.1.43 之 `src`:標[紅]之 5 案皆紅,標[對照]之 3 案皆綠.
+
+### R43 未給 runin 而產物實為 Node 端者:依賴以瀏覽器版被打包時警告
+
+(2026-12-29 pt1875 新增,晚於 1.1.46;排程第 1865 項.)
+
+- **規則**:
+  1. `runin` 未給(或給了而無效)即取預設 `browser`,依賴之 `browser` 欄位因而生效.此時產物引用 Node 內建模組,又含某依賴之瀏覽器版檔案者,建置完成後印一則 `warning: …`,列出內建模組與該等依賴之名稱,並說明 Node 端套件應給 `runin: 'nodejs'`.只警告,產物、回傳值、離開碼不變.
+  2. 不警告者:已給 `runin`(含明給 `browser`)、`bNodePolyfill` 為 `true`、產物不引用內建模組、產物不含任何瀏覽器版檔案.`util`、`events`、`buffer` 等另有同名套件供瀏覽器使用者,不視為內建模組.
+  3. 瀏覽器版檔案之判定:檔案位於 `node_modules` 且有程式碼進入產物,而相對路徑之某段為 `browser`(以 `/`、`.`、`-`、`_` 分段),或為該依賴 `package.json` 之 `browser` 欄位所指.兩版無差異者列於 `depsSame`,執行時才擇一者列於 `depsBoth`(產物兼含其 Node 版即不列);兩表與主控之打包檔盤點工具相同,增列時兩處同改.
+- **單一擁有者**:`src/browserFiles.mjs` 之 `genBrowserWarning`,只由 `rollupFileCore` 於產出後呼叫.`rollupCode` 先補了 `runin` 預設值,以內部參數 `bRuninDefault` 告知.`rollupWorker`、`rollupWorkerCore`、`rollupParfor` 之內部建置皆明給 `runin`,不警告.
+- **理由**:以預設之瀏覽器版打包 Node 端套件時建置成功,而依賴少了檔案、串流等功能,只在執行到該處才失敗.
+- **測試**:`test/unit-browserFiles.test.mjs`(8 案,含純瀏覽器套件不警告、產物逐位元組不變).

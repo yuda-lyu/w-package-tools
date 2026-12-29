@@ -7,7 +7,7 @@
 (2026-11-01 任務20261101202155 wpt257 新增;使用者裁示:範例頁自給自足,README 改指 gh-pages。起因:自有套件 2026-10-28 起只發布至 Verdaccio,npmjs 停更,各套件 `toolg/gDocsExams.mjs`/`gDocExams.mjs` 所產之 `cdn.jsdelivr.net/npm/<名>@<現行版號>/dist/…` 於發布後 404。**2026-11-02 任務20261102100136 wpt268 改版**:使用者裁示「各自有套件的 dist,應該都放在自己 repo 內 docs/dist」「genDocsExams 改成:其他自有套件的引用一律改寫成對方的 gh-pages 網址」「撤掉 docs/libs/」〔規格 `自有套件之瀏覽器端取用與gh-pages` 規則 1、3〕:不再複製其他自有套件至 `docs/libs/`、移除複製 dist 之選項〔`fdLibs`、`fdNodeModules`、`bCopyDist`、`bDistMap`,原則 14 不留相容〕,dist 改由 R24 `genDocsDist` 負責。)
 
 - **規則**:各套件 `toolg` 一律呼叫 `src/genDocsExams.mjs` 之 `genDocsExams(opt)`(同步,回傳 `{ name, examples, inplace, rewrites, keeps, warnings }` 並印主控台),不再自寫複製與取代:
-  ①`opt.fdSrc`(預設 `./examples/`;給 `''`/`null` 表示無範例頁,只原地改寫 `fdTar` 既有頁面)遞迴複製到 `opt.fdTar`(預設 `./docs/examples/`);`opt.files` 可只複製指定檔(給了不遞迴 fdSrc,用於範例檔在專案根之 w-howler 類);只有副檔名在 `opt.extsText`(預設 `.html .htm .js .mjs .css`,不分大小寫)者讀成文字改寫,其餘與「無改寫之文字檔」皆**位元組原樣複製**(非 UTF-8 編碼之檔不被破壞);改寫者保留 BOM 與換行。
+  ①`opt.fdSrc`(預設 `./examples/`;給 `''`/`null` 表示無範例頁,只原地改寫 `fdTar` 既有頁面)遞迴複製到 `opt.fdTar`(預設 `./docs/examples/`);`opt.files` 可只複製指定檔(給了不遞迴 fdSrc,用於範例檔在專案根之 w-howler 類;各項為相對 `fdSrc` 之路徑或位於其內之絕對路徑,先轉為相對路徑才檢查連結與組成輸出位置〔晚於 1.1.46〕,位於其外者拒絕);只有副檔名在 `opt.extsText`(預設 `.html .htm .js .mjs .css`,不分大小寫)者讀成文字改寫,其餘與「無改寫之文字檔」皆**位元組原樣複製**(非 UTF-8 編碼之檔不被破壞);改寫者保留 BOM 與換行。
   ②**dist 不由本函數複製**(2026-11-02 wpt268 起;沿革:wpt257 預設複製→wpt257b 預設不複製並保留 `bCopyDist`/`bDistMap`→wpt268 一併移除):dist 由 R24 `genDocsDist`(`toolg/genDocsDist.mjs`,`script.txt` 於 `git add` 正上方、所有建置之後)複製到 `docs/dist/`,隨 `docs/` 提交與部署。`opt.fdDist`(預設 `./dist/`)僅用於判定範例檔之相對 dist 引用是否指向本套件之 dist、自身網址之 `/dist/…` 路徑是否有效、重疊檢查;`opt.fdTarDist`(預設 `./docs/dist/`)為 dist 在站台內之位置,用於計算改寫後之相對路徑與略過其內之檔,**不被寫入**。**本套件自身之 `../dist/…` 引用保持原字串**(站台上即 `docs/dist/`);僅當「原引用(相對於檔案目前位置)指向專案 `fdDist` 內之檔,而該位置在 fdTar 不再指向 fdTarDist 之同一檔」(如範例檔在專案根、引用 `dist/x.umd.js`,複製到 docs/examples 後失效;fdTar 內既有頁面之 `../../dist/x.umd.js`;或 fdTar 改在 docs 根)才改寫為指向 fdTarDist 之相對路徑,並計入 `rewrites`。引用之前一字元為 `[\w./:@~-]` 者(完整網址、`assets/dist/`、`vendor/…/dist/`)不是本套件 dist 之引用;解析後不在 fdDist 內者亦不動。**不驗證 dist 內有無被引用之檔**(與 dist 建置之先後無關;dist 不存在或為空由 R24 報錯)。
   ②之二**一併原地改寫 `fdTar` 內既有之文字檔**(`opt.bInplace`,預設 `true`):各套件在 `gDocsExams`/`gDocExams` 之前已有其他步驟把頁面寫進 `docs/examples/`(Vue 類之 `gDistApp` 產 `app.html`〔`app.umd.js` 為 bundle〕、`gExtractHtml` 產 `test-html/`),這些頁面內之自有套件網址規則同複製來之檔(③);副檔名限 `extsText`;本次由 fdSrc 複製覆蓋者已處理過不重複;`fdTarDist` 位於 fdTar 內時其內之檔略過;內容無變動不寫檔(保留 mtime);連結不跟進並警告;回傳 `inplace`(相對 fdTar,僅列有變動者)。因此本函數須在產製這些頁面之步驟之後執行(現行 Vue 類 `script.txt` 皆已如此,實測 w-leaflet-vue、w-aggrid-vue)。
   ③範例檔內指向其他自有套件(`wsemi`、`w-` 開頭小寫連字號名)之網址——`cdn.jsdelivr.net/npm`、`fastly.jsdelivr.net/npm`、`unpkg.com`,`https:`/`http:`/無協定,未釘版/`@latest`/`@x.y.z`/`@範圍`;**以及本套件擁有者(package.json 之 `repository`,小寫)之 gh-pages 網址 `https://<擁有者>.github.io/<名>/dist/…`**(gh-pages 網址之 `/dist/` 以外路徑〔`/examples/…`、`/global.html` 等導覽連結〕與 `/dist/` 資料夾本身不動、不警告;擁有者不明或他人之 github.io 不辨識)——**一律改寫為 `https://<擁有者>.github.io/<名>/dist/<檔>`**(主控 dspec〈自有套件之瀏覽器端取用與gh-pages〉規則 2、3:使用者 2026-11-02「引用其他自有套件一律改寫成對方的 gh-pages 網址」):擁有者取本套件 package.json 之 `repository`(自有套件皆同一擁有者);不釘版、一律 `https`;`?`、`#` 尾段與 `%` 編碼保留;**不複製其檔、不讀 `node_modules`,本機有無該套件皆然**(原 wpt257/wpt257b 之「就地化到 `docs/libs/`」撤除);已是此形態者原樣保留(不計 `rewrites`、不警告),`http:`/無協定形態之 gh-pages 網址正規化為 `https`。指向本套件自身(名稱取自 package.json 之 `name`,不寫死)者,路徑須以 `/dist/` 開頭,改指 fdTarDist 之同一檔(相對路徑)。`opt.keepCdn`(預設 `['w-demores']`,資源型、檔案大)內之套件保留原網址,計入 `keeps`,不警告;給 `[]` 則一般處理。
@@ -32,9 +32,10 @@
   ①**不讀、不複製專案根 `./dist/`**;`--no-dist`、`--dist-map` 參數、`[gh-pages] 專案 dist: …` 說明行、連結警告、路徑衝突警告全部移除(原則 14 不留相容)。已移除之參數視為未知參數而忽略(未知參數本即忽略)。
   ②站台上之 `dist/` 即 `-d` 資料夾內之 `dist/`(R24 `genDocsDist` 之產物,含 `.map`),與 `-d` 內其他檔一併原樣部署。
   ③**不改既有參數與行為**:`-d <dir>`(預設 `docs`)、未知參數忽略、`-d` 不存在或為空即 `exit 1` 且不部署、`git clone --depth 1`→`git rm -rf .`→複製→push 之流程、`.nojekyll`、無變更不 commit、失敗清理暫存夾與 `exit 1`。
-- **站點全集與判準**:`bin/gh-pages.mjs` 內無 `planProjDist`、`provideProjDist`、`--no-dist`、`--dist-map`(0 處,見頂部盤點表);部署內容＝`-d` 資料夾內容＋`.nojekyll`。
+  ④git 一律以 `execFileSync('git', [引數…])` 執行,不經命令直譯器(晚於 1.1.46):專案路徑與遠端網址可含空白、`$`、`%`、`&`、引號;網址之前置 `--`,以 `-` 起首者不被當成選項。
+- **站點全集與判準**:`bin/gh-pages.mjs` 內無 `execSync`(`git grep -n "execSync" -- src bin toolg` 為 0 處)、`planProjDist`、`provideProjDist`、`--no-dist`、`--dist-map`(0 處,見頂部盤點表);部署內容＝`-d` 資料夾內容＋`.nojekyll`。
 - **已知限制**:`-d .`(專案根)因暫存夾位於專案內而無窮遞迴,為修改前即有之限制,未處理;`copyRecursive` 以 `statSync` 複製 `-d` 內容,`-d` 內之連結會被跟進(修改前即有,本輪未動)。
-- **測試**:`test/unit-ghPagesDeploy.test.mjs`(假專案為暫存夾內之本機 git 倉庫,origin 指向同夾內之本機 bare 倉庫,測試先斷言 origin 在暫存夾內;子行程實跑 bin,以 `git ls-tree`/`git show` 驗遠端 `gh-pages` 分支內容與位元;套件宣告、`docs/dist/`〔含子資料夾、二進位、`.map`〕原樣部署、專案根有 `./dist/` 而 `-d` 內無 `dist/` 時不提供、`-d` 內有 `dist/` 時不被專案根覆蓋且無衝突警告、已移除參數被忽略、`-d` 語意不變、`-d` 不存在或為空、`-d` 為 dist、再次部署與無變更、origin 失效)。對修前〔HEAD 之 bin〕跑同一測試檔:4 紅 6 綠(紅者為「不提供專案根 dist」之 4 案;綠者為行為本不變之案例)。
+- **測試**:`test/unit-ghPagesDeploy.test.mjs`(路徑與網址含空白、`$`、`%`、`&`、引號、反引號者照常部署,含雙引號或以 `-` 起首之網址原樣交給 git 2 案;假專案為暫存夾內之本機 git 倉庫,origin 指向同夾內之本機 bare 倉庫,測試先斷言 origin 在暫存夾內;子行程實跑 bin,以 `git ls-tree`/`git show` 驗遠端 `gh-pages` 分支內容與位元;套件宣告、`docs/dist/`〔含子資料夾、二進位、`.map`〕原樣部署、專案根有 `./dist/` 而 `-d` 內無 `dist/` 時不提供、`-d` 內有 `dist/` 時不被專案根覆蓋且無衝突警告、已移除參數被忽略、`-d` 語意不變、`-d` 不存在或為空、`-d` 為 dist、再次部署與無變更、origin 失效)。對修前〔HEAD 之 bin〕跑同一測試檔:4 紅 6 綠(紅者為「不提供專案根 dist」之 4 案;綠者為行為本不變之案例)。
 
 ### R24 複製 dist 至 docs/dist:genDocsDist
 
@@ -60,12 +61,13 @@
 - **規則**:`src/modifyReadme.mjs` 之 `modifyReadme(fnRM, fnPks)`——**各套件現有之 `toolg/modifyReadme.mjs`(`import modifyReadme …; modifyReadme()`)不改即生效**:
   ①README 內指向自有套件(`wsemi`、`w-*`,含本套件與其他自有套件,同 R21 ③ 之主機與版號形式)且路徑為 `/dist/<檔>` 之 CDN 網址,改為 `https://<擁有者>.github.io/<套件名>/dist/<檔>`(`?`、`#` 尾段保留;擁有者於網址中以小寫表示);擁有者取自 package.json 之 `repository`(字串或 `{url}`;`https://github.com/o/r(.git)`、`git+https://…`、`git://…`、`ssh://git@github.com/o/r.git`、`git@github.com:o/r.git`、`github:o/r`、`o/r`),不寫死。
   ②徽章(`img.shields.io`、`www.jsdelivr.com/package/…`)、第三方套件、自有套件之非 `/dist/` 路徑(如 `w-demores` 之 `/res/…`)、`/dist/` 資料夾本身、外形相似者一律不動。
-  ③原行為維持:其餘字樣 `<本套件名>@x.y.z` 換成 package.json 之現行版號(正規式未改)。
-  ④取不到擁有者(無 `repository`、非 GitHub 主機):**不拋錯**,網址不改寫,`console.log` 一行 `warning: …` 並計入回傳之 `warnings`(僅當 README 確有對應網址時);版號替換照常。
+  ③其餘字樣 `<本套件名>@x.y.z` 換成 package.json 之現行版號:名稱與兩個點皆為字面,`x`、`y`、`z` 為數字;名稱之前不得緊接英數字、`-`、`_`、`.`(`/` 可以,網址內之 `/npm/<名>@x.y.z` 照換);取代字串不經 `$` 展開(晚於 1.1.46;原正規式之點為任意字元且無前邊界,`<名>@2026-01-02` 與名稱以本套件名結尾之他套件皆會誤改)。
+  ④取不到擁有者(無 `repository`、非 GitHub 主機):**不拋錯**,網址不改寫,`console.log` 一行 `warning: …` 並計入回傳之 `warnings`(僅當 README 確有可改寫之網址時;只有非 `/dist/` 網址者不警告,晚於 1.1.46);版號替換照常。
+  ④之二(晚於 1.1.46)網址能否改寫由 `src/ownPkg.mjs` 之 `parseCdnUrl` 判定,與 R21 ③⑤共用:含 `${…}`/`{{…}}`、`%` 無法解碼者,以及以 `/dist/` 開頭而不是單純檔案路徑者(含 `..`、空段、反斜線、`%2F`),保留原網址並警告;無路徑者與 ② 所列不動者不警告。
   ⑤內容無變動時不寫檔(原為無條件寫檔);回傳 `{ changed, rewrites, warnings, api }`(原回傳 undefined,呼叫端皆忽略;`api` 為 2026-12-07 起之 API 標記區結果,見 R28)。
 - **理由與依賴**:同 R21。README 之網址指向各套件 gh-pages 之 `dist/`,該 `dist/` 由 R24(`genDocsDist` 於建置時把 `./dist/` 複製到 `docs/dist/`,隨 `docs/` 部署)產生,故:有 dist 之套件須在 `script.txt` 於 `git add` 上方加入 `node toolg/genDocsDist.mjs`(wpt268 起;取代 wpt257b 之「R23 部署時提供」,亦取代 wpt257 所述之「13 套件新增只複製 dist 之 `toolg/gDocsExams.mjs`」);README 引用**其他**自有套件(例 w-serv-* 引用 w-conver-hapi 之 client)時,對方套件亦須已發布過含 `docs/dist/` 之版本。
 - **站點全集與判準**:盤點 2026-11-01(主控任務 20261101202155 之 `scan/scanOwnCdn.json`):README 有 `/dist/` CDN 網址者 44 套件 50 處(48 自身釘版、2 他套件未釘版〔w-serv-broadcast、w-serv-webdata 引用 w-conver-hapi〕);其中 13 套件無 `toolg/gDocsExams.mjs`/`gDocExams.mjs`(w-comor-hapi、w-comor-mqtt、w-comor-socketio、w-websocket-client、w-comor-websocket、w-conver-hapi、w-conver-socketio、w-conver-ws、w-conver-ws-client-webworker、w-serv-broadcast、w-serv-webdata、w-runq-ws、w-serv-hapi),其 gh-pages `dist/` 由 R23 提供即可。README 內 `raw.githubusercontent.com` 形態(w-mousekey 等 11 處)非 CDN `/dist/`,本規則不處理。
-- **測試**:`test/unit-modifyReadme.test.mjs`(11 種網址形式、Markdown/反引號/引號/同行多網址邊界、徽章與相似者不動、版號替換維持、無對應不寫檔〔mtime〕、CRLF 與 BOM 保留與冪等、8 種 repository 形式、4 種取不到擁有者、以未改之 `toolg/modifyReadme.mjs` 於假套件夾執行)。
+- **測試**:`test/unit-modifyReadme.test.mjs`(11 種網址形式、Markdown/反引號/引號/同行多網址邊界、徽章與相似者不動、版號替換維持、無對應不寫檔〔mtime〕、CRLF 與 BOM 保留與冪等、8 種 repository 形式、4 種取不到擁有者、以未改之 `toolg/modifyReadme.mjs` 於假套件夾執行)、`test/unit-ownPkgText.test.mjs`(③ 之邊界與字面、④之二 兩處同一判定、R21 ① 之 `files` 絕對路徑)。
 
 ### R28 README 之 API 標記區:modifyReadme 依 src 之 JSDoc 產生公開 API 表
 
@@ -102,8 +104,8 @@
 
 (2026-12-22 新增,使用者裁示。)
 
-- **規則**:`parseVueCode` 只取 `tmp`、`data`、`mounted`、`computed`、`methods` 五段;`extractHtml` 只寫出 `opt.fpHtml` 一個檔。範例組件之 `data` 不放 `'actions'`,套件不設 `test-action/`。
+- **規則**:`parseVueCode` 只取 `tmp`、`data`、`mounted`、`computed`、`methods` 五段;`extractHtml` 只寫出 `opt.fpHtml` 一個檔。範例組件之 `data` 不放 `'actions'`,套件不設 `test-action/`。`tmp` 取最外層 `<template>` 區塊(內層可另有 `<template>`),以 `vue-eslint-parser` 取其範圍(`parser: false`,不解析 `<script>`),不以字樣比對:`<script>`、`<style>`、註解內之 `</template>` 字樣不影響;沒有該區塊、帶屬性或沒有結尾標籤者拋 `WPT_NO_TEMPLATE`(晚於 1.1.46)。
 - **理由**:`actions` 原為預先登載 e2e 動作供日後自動執行之用,從無程式讀取;e2e 現由各套件 `./test` 之 `e2e-*.test.mjs` 直接撰寫。
 - **站點**:`src/parseVueCode.mjs`、`src/extractHtml.mjs`(已套);使用端為 14 個 vue2 套件之 `toolg/gExtractHtml.mjs`(同批移除)。
 - **盤點指令**:見頂部表 R31。
-- **測試**:`test/unit-parseVueCode.test.mjs`(4 案)。
+- **測試**:`test/unit-parseVueCode.test.mjs`(4 案)、`test/unit-vuePage.test.mjs`(`<template>` 之範圍 5 案)。

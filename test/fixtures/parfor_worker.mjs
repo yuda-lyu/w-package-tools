@@ -33,6 +33,12 @@ parentPort.on('message', (m) => {
         }, 0)
         return
     }
+    if (job && Array.isArray(job.raws)) {
+        for (let v of job.raws) {
+            parentPort.postMessage(v) //測試「重送、送出他項之索引」用: 逐則原樣送出
+        }
+        return
+    }
     if (job && Array.isArray(job.raw)) {
         parentPort.postMessage(job.raw[0]) //測試「非協定之訊息」用: 原樣送出
         return

@@ -1,5 +1,7 @@
 import _ from 'lodash-es'
+import vueParser from 'vue-eslint-parser'
 import w from './wsemip.umd.js'
+import { wptError } from './wptCommon.mjs'
 
 
 function getBlock(ss, m1, m2) {
@@ -24,8 +26,6 @@ function getBlock(ss, m1, m2) {
 
 
 function parseVueCode(h) {
-    let r
-    let reg
     let m1
     let m2
 
@@ -37,10 +37,12 @@ function parseVueCode(h) {
     //ss
     let ss = h.split('\r\n')
 
-    //tmp
-    r = `<template>[\\s\\S]+</template>`
-    reg = new RegExp(r, 'g')
-    let tmp = h.match(reg)[0]
+    //tmp, 最外層之<template>區塊(內層可另有<template>), 以解析器取其範圍: 以字樣比對者會取到其後<script>、註解內之</template>字樣; parser為false即不解析<script>, 其語法不影響
+    let tb = vueParser.parse(h, { parser: false }).templateBody
+    if (!tb || !tb.endTag || h.slice(...tb.startTag.range) !== '<template>') {
+        throw wptError('WPT_NO_TEMPLATE', 'invalid h: need a <template> block without attributes')
+    }
+    let tmp = h.slice(...tb.range)
     let s = tmp.split('\r\n')
     s = _.drop(s, 2)
     s = _.dropRight(s, 2)

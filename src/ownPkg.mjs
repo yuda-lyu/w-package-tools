@@ -33,4 +33,57 @@ function ghPagesUrl(owner, pkName, pth) {
 }
 
 
-export { newCdnUrlRegex, getRepoOwner, ghPagesUrl }
+//decodePath, 網址路徑轉檔案系統路徑用: 含%才解碼, 解碼失敗回傳null
+function decodePath(s) {
+    if (!s.includes('%')) {
+        return s
+    }
+    try {
+        return decodeURIComponent(s)
+    }
+    catch (e) {
+        return null
+    }
+}
+
+
+//isSimpleDistPath, 網址路徑是否為/dist/下之單純檔案路徑(可據以組成gh-pages網址): 以/dist/開頭且其後至少一段, 各段非空且不為.與..(以解碼後判定), 解碼後無反斜線(含%5C), 原字串無%2F
+function isSimpleDistPath(pthRaw, pthFs) {
+    if (!pthFs.startsWith('/dist/') || pthFs.includes('\\') || /%2f/i.test(pthRaw)) {
+        return false
+    }
+    return pthFs.slice('/dist/'.length).split('/').every((s) => s !== '' && s !== '.' && s !== '..')
+}
+
+
+//parseCdnUrl, 判定newCdnUrlRegex所匹配之網址(url, 套件名pkName, 路徑pth)能否對應發布檔, modifyReadme與genDocsExams共用(帳本R22), 回傳{ why, whyPages, pthRaw, pthFs, tail }:
+//  why為不能取得檔案路徑之原因(樣板變數、無路徑、無法解碼), 可取得者為空字串且pthRaw為路徑、pthFs為其解碼後、tail為?與#起之尾段;
+//  whyPages為可取得路徑而不能改指gh-pages之原因(該站台只提供dist/), 可改者為空字串
+function parseCdnUrl(url, pkName, pth) {
+    let r = { why: '', whyPages: '', pthRaw: '', pthFs: '', tail: '' }
+
+    //樣板變數(${…}、{{…}})無法於建置時解析
+    if (/[${}]/.test(url)) {
+        return { ...r, why: 'has template placeholder, kept' }
+    }
+
+    //無路徑(jsDelivr會依package.json決定入口檔, 無法對應本機檔案)
+    if (!pth || pth === '/') {
+        return { ...r, why: 'has no file path, kept' }
+    }
+
+    //切出?與#之後, 查找檔案用路徑與保留用尾段
+    let iq = pth.search(/[?#]/)
+    let pthRaw = iq < 0 ? pth : pth.slice(0, iq)
+    let tail = iq < 0 ? '' : pth.slice(iq)
+    let pthFs = decodePath(pthRaw)
+    if (pthFs === null) {
+        return { ...r, why: 'can not be decoded, kept' }
+    }
+
+    let whyPages = isSimpleDistPath(pthRaw, pthFs) ? '' : `path is not a plain file under /dist/ (the gh-pages site of ${pkName} only provides dist/), kept`
+    return { ...r, whyPages, pthRaw, pthFs, tail }
+}
+
+
+export { newCdnUrlRegex, getRepoOwner, ghPagesUrl, decodePath, parseCdnUrl }

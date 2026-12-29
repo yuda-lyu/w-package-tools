@@ -14,6 +14,7 @@ import rollupWorkerCore from '../src/rollupWorkerCore.mjs'
 import rollupParfor from '../src/rollupParfor.mjs'
 import rollupFiles from '../src/rollupFiles.mjs'
 import parfor from '../src/parfor.mjs'
+import parseVueCode from '../src/parseVueCode.mjs'
 import { cleanFolderStrict } from '../src/buildCheck.mjs'
 import wsemip from '../src/wsemip.umd.js'
 
@@ -183,13 +184,15 @@ let rollup = async (o) => {
         { id: 27, code: 'WPT_PARFOR_NO_CB', msg: () => 'cb is not a function, need to set opt.returnResult to true', run: runParforProduct },
         { id: 29, code: 'WPT_INVALID_FNS', msg: () => 'invalid opt.fns: need a file name string or an array of file name strings', run: () => rollupFiles({ fdSrc: fdFx, fdTar: fdKeep, bLog: false }) },
         { id: 30, code: 'WPT_INVALID_OPT', msg: () => 'invalid opt: must be a readable object', run: () => rollupFile([]) }, //其餘入口與無效值見unit-optCheck
-        { id: 50, code: 'WPT_PARFOR_MESSAGE', msg: () => 'invalid message from worker: must be an object with k, the index of a job', run: () => parfor(new URL('./fixtures/parfor_worker.mjs', import.meta.url), [{ v: 1, raw: [null] }], { takeLimit: 1 }) },
+        { id: 50, code: 'WPT_PARFOR_MESSAGE', msg: () => 'invalid message from worker: must be an object with k, the index of a job in progress', run: () => parfor(new URL('./fixtures/parfor_worker.mjs', import.meta.url), [{ v: 1, raw: [null] }], { takeLimit: 1 }) },
         { id: 51, code: 'WPT_INVALID_FPSRC', msg: () => 'invalid opt.fn: must be an existing file in opt.fdSrc', run: () => rollupFiles({ fns: ['fxFun.mjs', 'noSuchFile.mjs'], fdSrc: fdFx, fdTar: fdKeep, bLog: false }) },
         { id: 52, code: 'WPT_CLEAN_FOLDER', msg: () => `can not clean folder[${fdHold}]: source file[${path.resolve(fdHoldSrc, 'fxFun.mjs')}] is inside it`, run: () => rollupFiles({ fns: 'fxFun.mjs', fdSrc: fdHoldSrc, fdTar: fdHold, bLog: false }) },
+        { id: 54, code: 'WPT_DUPLICATE_OUTPUT', msg: () => 'invalid opt.fns: the output files of [fxFun.mjs, fxNamed.mjs] are the same (case-insensitive), rename the source files or give different names by opt.hookNameDist', run: () => rollupFiles({ fns: ['fxFun.mjs', 'fxNamed.mjs'], fdSrc: fdFx, fdTar: fdKeep, hookNameDist: () => 'same', bLog: false }) }, //fdTar不被動由下一案一併驗
+        { id: 55, code: 'WPT_NO_TEMPLATE', msg: () => 'invalid h: need a <template> block without attributes', run: () => parseVueCode('<script>\nexport default {}\n</script>\n') },
     ]
 
     //站點29(審計發現之間接站點: 原由wsemip之pmSeries以字串'rs is not an array or object'拒絕, 且已先清空fdTar): 須於清空前拒絕, fdTar內既有檔不得被動
-    it('站點29、51: fns無效或含不存在之檔時於清空前即拒絕, fdTar內既有檔不被清掉', function() {
+    it('站點29、51、54: fns無效、含不存在之檔或輸出檔相同時於清空前即拒絕, fdTar內既有檔不被清掉', function() {
         assert.strict.deepStrictEqual(fs.readFileSync(path.resolve(fdKeep, 'stale.js'), 'utf8'), 'stale')
         assert.strict.deepStrictEqual(fs.readdirSync(fdKeep), ['stale.js'])
     })

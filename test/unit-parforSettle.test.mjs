@@ -13,6 +13,9 @@ import parfor from '../src/parfor.mjs'
 let fpWorker = new URL('./fixtures/parfor_worker.mjs', import.meta.url)
 let wt = createRequire(import.meta.url)('worker_threads')
 
+//⑤worker只得送出已派出而未完成之索引, 每個索引只計一次; 其餘(重送、尚未派出)同非協定之訊息
+let MSG = 'invalid message from worker: must be an object with k, the index of a job in progress'
+
 let delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 //run: 執行parfor(5秒未落定視為懸置), 回傳{ state, v, e, nLive, unhandled }; nLive為落定當下尚未結束之worker數(未建立者以nMade為0得知)
@@ -184,8 +187,42 @@ describe('parfor之整批落定(規則帳本R8)', function() {
             })
             let label = JSON.stringify([raw])
             assert.deepEqual([r.state, r.e && r.e.code, r.nLive, nCb], ['reject', 'WPT_PARFOR_MESSAGE', 0, 0], label)
-            assert.equal(r.e.message, 'invalid message from worker: must be an object with k, the index of a job', label)
+            assert.equal(r.e.message, MSG, label)
         }
+    })
+
+    //重複計入時完成數先到齊: 其餘job之結果遺漏而整批仍成功
+    for (let [name, jobs, takeLimit, wantCb] of [
+        ['重送已完成之索引', [{ v: 1, raws: [{ k: 0, r: 'a' }, { k: 0, r: 'b' }] }, { v: 2, busy: 200 }], 1, [[0, 'a']]],
+        ['重送已回報失敗之索引', [{ v: 1, raws: [{ k: 0, err: 'e' }, { k: 0, r: 'b' }] }, { v: 2, busy: 200 }], 1, [[0, undefined]]],
+        ['送出尚未派出之索引', [{ v: 1, raws: [{ k: 2, r: 'a' }] }, { v: 2 }, { v: 3 }], 1, []],
+    ]) {
+        it(`${name}: 整批以WPT_PARFOR_MESSAGE拒絕, 不當成另一個job完成`, async function() {
+            let calls = []
+            let { r } = await quietErr(() => run(jobs, { takeLimit, returnResult: true, cb: (v, k) => calls.push([k, v]) }))
+            assert.deepEqual([r.state, r.e && r.e.code, r.e && r.e.message, r.nLive, r.unhandled.length], ['reject', 'WPT_PARFOR_MESSAGE', MSG, 0, 0])
+            assert.deepEqual(calls, wantCb)
+        })
+    }
+
+    it('同一索引於其cb尚未完成時重送: 拒絕, 該job之cb只呼叫一次', async function() {
+        let calls = []
+        let r = await run([{ v: 1, raws: [{ k: 0, r: 'a' }, { k: 0, r: 'b' }] }, { v: 2, busy: 200 }], {
+            takeLimit: 2,
+            returnResult: true,
+            cb: async (v, k) => {
+                calls.push([k, v])
+                await delay(100)
+            },
+        })
+        assert.deepEqual([r.state, r.e && r.e.code, r.nLive, r.unhandled.length], ['reject', 'WPT_PARFOR_MESSAGE', 0, 0])
+        assert.deepEqual(calls, [[0, 'a']])
+    })
+
+    it('一個worker先後送出兩個已派出之索引: 各計一次, 其餘照常完成', async function() {
+        //takeLimit為2: 索引0、1同時派出, 由持有0者代為送出1; 持有1者其後不再送出
+        let r = await run([{ v: 1, raws: [{ k: 0, r: 'a' }, { k: 1, r: 'b' }] }, { v: 2, raws: [] }, { v: 3 }, { v: 4 }], { takeLimit: 2, returnResult: true })
+        assert.deepEqual([r.state, r.v, r.nLive], ['resolve', ['a', 'b', 6, 8], 0])
     })
 
 })

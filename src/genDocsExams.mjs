@@ -3,7 +3,7 @@ import path from 'path'
 import w from './wsemip.umd.js'
 import getPks from './getPks.mjs'
 import { wptError } from './wptCommon.mjs'
-import { newCdnUrlRegex, getRepoOwner, ghPagesUrl } from './ownPkg.mjs'
+import { newCdnUrlRegex, getRepoOwner, ghPagesUrl, decodePath, parseCdnUrl } from './ownPkg.mjs'
 import { toPosix, isInside, walk, copyFile, readOpt } from './docsCommon.mjs'
 
 
@@ -20,29 +20,6 @@ function relUrl(fromDir, toPath) {
 //isOutside, 相對路徑(posix, 由path.relative得到)是否空、跳出或為絕對路徑(不是起點資料夾內之檔)
 function isOutside(r) {
     return r === '' || r === '..' || r.startsWith('../') || path.isAbsolute(r)
-}
-
-
-//isSimpleDistPath, 網址路徑是否為/dist/下之單純檔案路徑(可據以組成gh-pages網址): 以/dist/開頭且其後至少一段, 各段非空且不為.與..(以解碼後判定), 解碼後無反斜線(含%5C), 原字串無%2F
-function isSimpleDistPath(pthRaw, pthFs) {
-    if (!pthFs.startsWith('/dist/') || pthFs.includes('\\') || /%2f/i.test(pthRaw)) {
-        return false
-    }
-    return pthFs.slice('/dist/'.length).split('/').every((s) => s !== '' && s !== '.' && s !== '..')
-}
-
-
-//decodePath, 網址路徑轉檔案系統路徑用: 含%才解碼, 解碼失敗回傳null
-function decodePath(s) {
-    if (!s.includes('%')) {
-        return s
-    }
-    try {
-        return decodeURIComponent(s)
-    }
-    catch (e) {
-        return null
-    }
 }
 
 
@@ -87,7 +64,7 @@ function hasLink(fd, rel) {
  * @param {Object} [opt={}] 輸入設定物件，預設{}
  * @param {String} [opt.fdSrc='./examples/'] 輸入範例檔來源資料夾路徑字串，預設'./examples/'；給''表示不複製範例，只原地改寫fdTar內既有之文字檔
  * @param {String} [opt.fdTar='./docs/examples/'] 輸入範例檔輸出資料夾路徑字串，預設'./docs/examples/'
- * @param {Array} [opt.files=null] 輸入只複製fdSrc內指定檔案之陣列（相對fdSrc之路徑字串），預設null表示複製fdSrc內全部檔案
+ * @param {Array} [opt.files=null] 輸入只複製fdSrc內指定檔案之陣列（相對fdSrc之路徑字串，或位於fdSrc內之絕對路徑），預設null表示複製fdSrc內全部檔案
  * @param {String} [opt.fdDist='./dist/'] 輸入發布檔資料夾路徑字串，預設'./dist/'；用於判定範例檔之相對dist引用是否指向本套件之dist，以及目標不得位於其內
  * @param {String} [opt.fdTarDist='./docs/dist/'] 輸入發布檔在站台內之位置（資料夾路徑字串），預設'./docs/dist/'（genDocsDist之輸出位置）；範例檔內自身dist引用之改寫以此為準，本函數不寫入
  * @param {String} [opt.fnPks='./package.json'] 輸入package.json路徑字串，預設'./package.json'
@@ -200,8 +177,9 @@ function genDocsExams(opt = {}) {
             skipLinks(skipped)
         }
         else {
-            for (let rel of files.map((s) => toPosix(path.normalize(s)))) {
-                let fp = path.resolve(fdSrc, rel)
+            for (let s of files) {
+                let fp = path.resolve(fdSrc, s)
+                let rel = toPosix(path.relative(fdSrc, fp)) //給絕對路徑者亦轉為相對於fdSrc, 其後之連結檢查與輸出位置皆以此為準
                 let bIn = isInside(fp, fdSrc)
                 if (bIn && hasLink(fdSrc, rel)) {
                     skipLinks([fp])
@@ -266,27 +244,13 @@ function genDocsExams(opt = {}) {
                 return m
             }
 
-            //樣板變數(${…}、{{…}})無法於建置時解析
-            if (/[${}]/.test(m)) {
-                warn(`url[${m}] in file[${relName}] has template placeholder, kept`)
+            //parseCdnUrl, 與modifyReadme同一判定(帳本R22)
+            let pu = parseCdnUrl(m, pkName, pth)
+            if (pu.why !== '') {
+                warn(`url[${m}] in file[${relName}] ${pu.why}`)
                 return m
             }
-
-            //無路徑(jsDelivr會依package.json決定入口檔, 無法對應本機檔案)
-            if (!pth || pth === '/') {
-                warn(`url[${m}] in file[${relName}] has no file path, kept`)
-                return m
-            }
-
-            //切出?與#之後, 查找檔案用路徑與保留用尾段
-            let iq = pth.search(/[?#]/)
-            let pthRaw = iq < 0 ? pth : pth.slice(0, iq)
-            let tail = iq < 0 ? '' : pth.slice(iq)
-            let pthFs = decodePath(pthRaw)
-            if (pthFs === null) {
-                warn(`url[${m}] in file[${relName}] can not be decoded, kept`)
-                return m
-            }
+            let { pthRaw, pthFs, tail } = pu
 
             //本套件自身: 須為/dist/…, 指向fdTarDist之同一檔
             if (pkName === name) {
@@ -310,8 +274,8 @@ function genDocsExams(opt = {}) {
             if (owner === '') {
                 why = 'owner of this package is unknown (no github repository in package.json), kept'
             }
-            else if (!isSimpleDistPath(pthRaw, pthFs)) {
-                why = `path is not a plain file under /dist/ (the gh-pages site of ${pkName} only provides dist/), kept (or keep it via opt.keepCdn)`
+            else if (pu.whyPages !== '') {
+                why = `${pu.whyPages} (or keep it via opt.keepCdn)`
             }
             if (why !== '') {
                 warn(`url[${m}] in file[${relName}]: ${why}`, `url[${m}]: ${why}`)

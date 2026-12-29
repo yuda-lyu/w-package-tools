@@ -4,7 +4,7 @@
 //機制: clone target branch 到暫存 → git rm -rf . (不列舉檔案) → 複製 → push.
 //支援 flags: -d <dir> (來源資料夾, 預設 'docs')
 //職責僅部署 -d 資料夾; 各套件之 dist 由建置時之 genDocsDist 複製到 docs/dist/ (隨 docs 部署), 本檔不另提供.
-import { execSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, copyFileSync, statSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
@@ -21,11 +21,12 @@ const BRANCH = 'gh-pages'
 const REMOTE = 'origin'
 const TMP = './_gh-pages-deploy'
 
-function run(cmd, opts = {}) {
-    return execSync(cmd, { stdio: 'inherit', ...opts })
+//以引數陣列直接執行git(不經命令直譯器): 路徑與網址可含空白、$、%、&、引號等任何字元, 原樣交給git
+function run(args, opts = {}) {
+    return execFileSync('git', args, { stdio: 'inherit', ...opts })
 }
-function runQuiet(cmd, opts = {}) {
-    return execSync(cmd, { encoding: 'utf8', stdio: 'pipe', ...opts }).trim()
+function runQuiet(args, opts = {}) {
+    return execFileSync('git', args, { encoding: 'utf8', stdio: 'pipe', ...opts }).trim()
 }
 
 const distAbs = resolve(DIST)
@@ -49,7 +50,7 @@ if (readdirSync(distAbs).length === 0) {
 
 let remoteUrl
 try {
-    remoteUrl = runQuiet(`git config --get remote.${REMOTE}.url`)
+    remoteUrl = runQuiet(['config', '--get', `remote.${REMOTE}.url`])
 }
 catch {
     console.error(`[gh-pages] 取不到 remote.${REMOTE}.url`)
@@ -87,21 +88,21 @@ function copyRecursive(src, dst) {
 try {
     let branchExists = true
     try {
-        run(`git clone --branch ${BRANCH} --single-branch --depth 1 "${remoteUrl}" "${tmpAbs}"`)
+        run(['clone', '--branch', BRANCH, '--single-branch', '--depth', '1', '--', remoteUrl, tmpAbs]) //--之後皆為引數, 以-起首之網址不被當成選項
     }
     catch {
         branchExists = false
         console.log(`[gh-pages] ${BRANCH} branch 不存在於 remote, 改為 init orphan`)
         safeRm(tmpAbs)
         mkdirSync(tmpAbs, { recursive: true })
-        run(`git init "${tmpAbs}"`)
-        run(`git remote add ${REMOTE} "${remoteUrl}"`, { cwd: tmpAbs })
-        run(`git checkout --orphan ${BRANCH}`, { cwd: tmpAbs })
+        run(['init', tmpAbs])
+        run(['remote', 'add', '--', REMOTE, remoteUrl], { cwd: tmpAbs })
+        run(['checkout', '--orphan', BRANCH], { cwd: tmpAbs })
     }
 
     if (branchExists) {
         try {
-            run(`git rm -rf .`, { cwd: tmpAbs })
+            run(['rm', '-rf', '.'], { cwd: tmpAbs })
         }
         catch {
             console.log('[gh-pages] (無檔案可清空)')
@@ -113,15 +114,15 @@ try {
     }
     writeFileSync(join(tmpAbs, '.nojekyll'), '')
 
-    run(`git add -A`, { cwd: tmpAbs })
+    run(['add', '-A'], { cwd: tmpAbs })
     let hasChange = true
     try {
-        execSync(`git diff --cached --quiet`, { cwd: tmpAbs, stdio: 'ignore' }); hasChange = false
+        run(['diff', '--cached', '--quiet'], { cwd: tmpAbs, stdio: 'ignore' }); hasChange = false
     }
     catch {}
     if (hasChange) {
-        run(`git commit -m "deploy ${new Date().toISOString()}"`, { cwd: tmpAbs })
-        run(`git push ${REMOTE} ${BRANCH}`, { cwd: tmpAbs })
+        run(['commit', '-m', `deploy ${new Date().toISOString()}`], { cwd: tmpAbs })
+        run(['push', REMOTE, BRANCH], { cwd: tmpAbs })
         console.log('[gh-pages] push 完成')
     }
     else {
