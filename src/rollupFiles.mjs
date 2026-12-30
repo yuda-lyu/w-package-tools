@@ -25,7 +25,7 @@ import { rejectWpt, isPathStr, snapOpt, readOptReplace, MSG_INVALID_REPLACE } fr
  * @param {Boolean} [opt.bSourcemap=true] 輸入轉譯檔案是否提供sourcemap布林值，預設true
  * @param {Boolean} [opt.bBanner=true] 輸入轉譯檔案是否帶有開頭banner布林值，預設true
  * @param {String} [opt.runin='browser'] 輸入執行環境字串，可選'nodejs'、'browser'，預設'browser'。供Node.js使用之套件應給'nodejs'；未給而產物引用Node內建模組且打包了依賴之瀏覽器版檔案者，建置完成後以console.log印警告(不影響產物)
- * @param {Boolean} [opt.bNodePolyfill=false] 輸入轉譯檔案是否自動加入Nodejs polyfill布林值，主要把Nodejs語法(例如fs)轉為瀏覽器端語法，預設false
+ * @param {Boolean} [opt.bNodePolyfill=false] 輸入轉譯檔案是否自動加入Nodejs polyfill布林值，主要把Nodejs語法(例如fs)轉為瀏覽器端語法，限制(stream為舊版介面、自己之原始碼直接使用之process等全域須匯入)見rollupFile，預設false
  * @param {Boolean} [opt.bMinify=true] 輸入轉譯檔案是否進行壓縮布林值，預設true
  * @param {Boolean} [opt.keepFnames=false] 輸入當轉譯檔案需壓縮時，是否保留函數名稱布林值，預設false
  * @param {Array} [opt.mangleReserved=[]] 輸入當轉譯檔案需壓縮時，需保留函數名稱或變數名稱陣列，預設[]

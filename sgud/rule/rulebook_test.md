@@ -38,6 +38,9 @@
 | 產製 API 錯誤回報(R9) | 七個產製 API 失敗皆 reject;iife × nodejs/both reject | 缺漏模組以**相對路徑**引用;暫存資料夾 `test/_tmp/buildError`、`test/_tmp/buildIife`;攔截 console 斷言無 ENOENT;斷言 cwd 無 temp-* 殘留 | `test/unit-buildError.test.mjs` |
 | 引用類建置期檢查(R16) | 裸名/子路徑/動態/不存在之 `node:` × 入口(rollupFile、rollupFiles、rollupCode、rollupWorkerCore、rollupWorker);內建豁免;external 全名/RegExp;tree-shaking 移除與受守衛之選用相依不擋;iife、瀏覽器+bNodePolyfill 之內建;動態 require 樁(未受守衛 reject、try 內只警告、typeof 不計);瀏覽器 inner 之外部引用與 free require | 每案先刪目標後建置,失敗時斷言 `exists === false`;錯誤碼以 `e.pluginCode \|\| e.code` 斷言;resolve 者載入產物呼叫斷言值(端到端);fixture 與假套件(`node_modules/fakelib-se`,sideEffects:false)落 `test/_tmp/buildCheck/`;產物名須為合法識別子(iife 之全域名) | `test/unit-buildCheck.test.mjs` |
 | import.meta 類建置期檢查(R17) | 頂層各宣告形式(rollup 4 改名者照常、`location` reject)、跨模組、頂層區塊/for/箭頭參數、函數參數(含 `location`)、區域、catch 參數 × umd/cjs;genBuildCheck 同輸入只改輸出綁定之對照;被打包 commonjs 相依之頂層 var;非 url 屬性未受守衛、別名、解構、計算屬性、寫入 × umd/cjs/iife;對照(cjs 頂層、只 `__dirname`、改名、document/URL、未使用之宣告、class static block、受守衛、死碼);worker inner(url reject、只判斷存在之守衛照常) | resolve 者載入產物斷言取得之位置為產物所在資料夾或 `pathToFileURL(產物)`;class static block 一格守 eslint-scope 版本(5.1.1 會誤判) | `test/unit-buildCheck.test.mjs` |
+| `import.meta.url` 之取值與墊片之檢查(R17;2026-12-30) | Node 之 5 種全域環境(無 `document`、`about:blank`、`http://localhost/`、另有 `location` 等)× runin × umd、cjs × 壓縮與否皆為產物檔之網址;三種取用寫法;特殊字元、長路徑前綴、網路分享、posix 路徑;沒有 `__filename` 之環境與 rollup 預設墊片逐值相同;不含 `require` 而可再打包;同名宣告、改形、使用者自己之同名呼叫,壓縮前後各驗;es、system、iife 與沒有使用者逐字相同 | 直接載入產物取值;以 rollup 之預設墊片作對照;壓縮後改綁以真的 terser 觸發 | `test/unit-importMetaUrl.test.mjs` |
+| `import.meta.url` 於真瀏覽器之取值(R17;2026-12-30) | `<script>`(runin 為 browser、nodejs 各一)、動態插入、內嵌、頁面自備 `process` 替代物、classic worker 之 `importScripts` | 與 rollup 預設墊片之產物於同一頁對照;page.route 供檔不開埠 | `test/e2e-importMetaUrl.test.mjs` |
+| 瀏覽器產物之 Node 全域警告(R44;2026-12-30) | 命中(列模組檔與名稱、只印一則、產物不變)、受 `typeof` 守衛、`try`、死碼、匯入與區域宣告、物件屬性、各格式與壓縮、未開 `bNodePolyfill`、worker inner | 攔截 console;產物以逐位元組比對 | `test/unit-nodeGlobals.test.mjs` |
 | 產物不含建置機路徑、可重現(R30;2026-12-17 pt1277) | 兩個名稱與層數皆異之專案資料夾各建 9 列(vue 之 umd 壓縮與否、es、`<style module>`、同名元件、外部樣式元件、bNodePolyfill):產物與 `.map` 不含建置機路徑之任何寫法(斜線、反斜線、跳脫、去磁碟代號、任何磁碟代號起頭);兩夾逐位元組相同;scoped 選擇器＝元件與子元件之 `_scopeId`(以假 `document` 載入 umd 並建立元件)、跨資料夾相同;同名異碼、sfc 同而外部樣式異者 id 相異且樣式皆注入;類名與 `$style` 一致;`__dirname` 為相對路徑、虛擬模組不入 sources;ssr 之 render 碼 id 一致;跨根之 sources 只留檔名(win32) | 子程序以專案夾為 cwd 建置(不在 mocha 行程內 chdir);偵測器以正例自檢後才採信空結果;夾具落 `test/_tmp/buildPath/` 由 `after` 刪除 | `test/unit-buildPath.test.mjs` |
 | 匯出形狀類建置期檢查(R29) | 混用 6 形(`export const`、`as default`、`export *` 本地與外部、`export * as`、轉出 default)× umd/cjs/iife × 寫檔(不產出)與回傳模式;訊息之入口名、具名清單(不含 default)、format、改法;bMinify、amd、commonjs;`.vue` 混用;es/esm 照常且匯出可用;只有 default/只有具名/只有 `export *`/無匯出/CommonJS 照常且形狀如原;`.vue` 只有 default 與無 `<script>` 照常(轉譯器之 `export *` 虛擬模組不算具名);`rollupFiles`、`rollupCode`;worker inner 除外且產物可用 | 夾具寫於 `test/_tmp/mixedExports/`,`after` 清除;回傳程式碼以 `vm` 模擬 CommonJS 與 iife 載入比形狀;錯誤碼以 `e.pluginCode \|\| e.code` 斷言 | `test/unit-mixedExports.test.mjs` |
 | 拒絕值形狀(R19) | 27 個字串拒絕站點(＋間接站點 29)逐站改為帶碼 Error(`instanceof Error`、`code`、訊息與 R19 站點表逐字相同、堆疊含呼叫處框);`cleanFolderStrict` 訊息格式(絕對路徑、code、syscall、attempts,不含 Node 之 `message`)與 Windows 非 ASCII 路徑下不含亂碼;靜態守門(`src` 無字串 reject/throw) | 站點 4(不可達)以 `src` 副本注入使 `generate` 多回一項;站點 26 以注入 `vm.Script`;站點 27 以新產製之 parfor 產物呼叫;訊息以逐字相等斷言;亂碼路徑以子程序 cwd 占用製造(Windows;POSIX 以假 `w` 斷言格式);fixture 落 `test/_tmp/rejectShape/` 由測試自刪 | `test/unit-rejectShape.test.mjs` |
@@ -72,7 +75,7 @@
 
 | 契約 | 本專案實名 / 模式 | 偏離與依據 |
 |---|---|---|
-| C1 launch wrapper | `chromium.launch({ headless: true })`,全專案唯一出口在 `test/e2e-workerBrowser.test.mjs` 之 beforeEach | 無確定性渲染旗標組:無 pixel 比對,只讀畫面文字 |
+| C1 launch wrapper | `chromium.launch({ headless: true })`,兩個 e2e 檔各一處:`test/e2e-workerBrowser.test.mjs` 之 beforeEach、`test/e2e-importMetaUrl.test.mjs` 之各案內 | 無確定性渲染旗標組:無 pixel 比對,只讀畫面文字 |
 | C2 server lifecycle | 不適用 | 無服務 |
 | C3/C4/C5 | 不適用 | 無設定、無資料庫、無登入與語系 |
 | C6/C7/C8/C9 截圖、紅框、遮罩、比對 | 不適用 | 受測對象為函式庫產物;測試頁為測試自建之最小頁(一顆「執行」按鈕與一個輸出區),非產品畫面,無操作手冊用圖;以 baseline 凍結測試頁之長相只是現狀指紋(全域 §16.1)。語意斷言:畫面輸出文字之 JSON 等於規格觀察值,且無 pageerror |
@@ -93,3 +96,9 @@ S01、S04、S06、S13、S14、S15、S17、S24、S19、S20、S41、S43、S49、ii
 
 - 只跑 Chromium;WebKit(R10 之「建構後立即 revoke 會壞 WebKit」)、Firefox 未驗。
 - 瀏覽器格之 R3 終止路徑、R10 撤銷仍只在 vm 模擬(`test/rollupWorker.test.mjs` 瀏覽器端 7 條),未於真瀏覽器實跑。
+
+### 案例之二:`test/e2e-importMetaUrl.test.mjs`(6;2026-12-30 pu1974)
+
+script、scriptNodejs、dynamic、inline、processShim、worker。契約同上表(真滑鼠點擊「執行」按鈕、每案新瀏覽器、`page.route` 供檔),產物產製至 `test/_tmp/e2eImportMetaUrl/`。期望值為同一頁內 rollup 預設墊片之值與寫定之網址。
+
+改動範圍 → 須跑之 e2e 檔:`src/buildCheck.mjs` 之墊片、`src/rollupFile.mjs` 之外掛順序 → 本檔;worker 三支產製函數與模板 → `test/e2e-workerBrowser.test.mjs`;rollup、terser 升版 → 兩檔。

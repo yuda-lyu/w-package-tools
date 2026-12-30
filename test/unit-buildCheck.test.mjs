@@ -116,6 +116,7 @@ let fx = {
     dynRequireTry: `import load from './dynReqTryLib.js'\nexport default function where() { return load('./lit.js') }\n`,
     typeofRequire: `import f from './typeofReqLib.js'\nexport default function where() { return f() }\n`,
     wkRawRequire: `export default async function where() { return typeof require('fs').readFileSync }\n`,
+    wkRawRequireFun: `export default async function where() { let f = null; if (typeof require === 'function') { f = () => require('fs') } return typeof f }\n`,
     wkRawRequireGuarded: `export default async function where() { let m = typeof require === 'function' ? require('fs') : null; return typeof m }\n`,
     metaTypeof: `export default function where() { return typeof import.meta !== 'undefined' ? import.meta.url : 'none' }\n`,
     metaAnd: `export default function where() { return import.meta && import.meta.url }\n`,
@@ -321,6 +322,10 @@ describe('引用類: 無法解析之裸引用一律建置失敗(Node內建模組
         assert.strict.deepStrictEqual(codeOf(res.e), 'WPT_WORKER_EXTERNAL', msgOf(res.e))
         assert.strict.ok(msgOf(res.e).includes('uses require'), msgOf(res.e))
         assert.strict.deepStrictEqual(fs.existsSync(fpTar), false)
+        //R16③: 守衛不跨函數邊界
+        let r1 = await run(() => rollupWorkerCore({ name: 'wkRawRequireFun', type: 'function', fpSrc: path.resolve(fdSrc, 'wkRawRequireFun.mjs'), fpTar, formatOut: 'umd', runin: 'browser', bLog: false }))
+        assert.strict.deepStrictEqual(r1.res.state, 'reject')
+        assert.strict.deepStrictEqual(codeOf(r1.res.e), 'WPT_WORKER_EXTERNAL', msgOf(r1.res.e))
         let fpSrc2 = path.resolve(fdSrc, 'wkRawRequireGuarded.mjs')
         let r2 = await run(() => rollupWorkerCore({ name: 'wkRawRequireGuarded', type: 'function', fpSrc: fpSrc2, fpTar: path.resolve(fdOut, 'wk-rawg-browser.wk.umd.js'), formatOut: 'umd', runin: 'browser', bLog: false }))
         //R16③之反面: 以typeof require為條件之分支在瀏覽器不執行
@@ -463,7 +468,8 @@ describe('import.meta類: 墊片不被劫持、url以外屬性與worker inner使
         //函數內宣告: 輸出未改名即劫持; 把函數內之宣告與使用改名即不劫持
         let r3 = await gen('localLet', same)
         assert.strict.deepStrictEqual(r3.state, 'reject')
-        let r4 = await gen('localLet', (code) => code.replace(/\blet __filename\b/, 'let __fnLocal').replace(/\+\s*__filename\b/, '+ __fnLocal'))
+        //  只改使用者之使用處(其前為dirname呼叫之右括號), 墊片內亦有`+ __filename`之字樣
+        let r4 = await gen('localLet', (code) => code.replace(/\blet __filename\b/, 'let __fnLocal').replace(/\)\s*\+\s*__filename\b/, ') + __fnLocal'))
         assert.strict.deepStrictEqual(r4.state, 'resolve', r4.e && msgOf(r4.e))
     })
 

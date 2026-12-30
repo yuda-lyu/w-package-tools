@@ -171,6 +171,15 @@ Measured with 560 links on a page of 3.6 million characters: 4.2 GB without the 
 
 ## Breaking changes
 
+### `import.meta.url` in Node.js, and Node.js globals in browser products (versions later than 1.1.48)
+- `import.meta.url` in `umd` and `cjs` products: in Node.js the value now always comes from `__filename`, so it is the URL of the product file. Before, a `umd` product looked for a global `document` first. When Node.js had one (jsdom, server side rendering, a fake DOM), loading the product threw `ERR_INVALID_URL`, or `import.meta.url` was a wrong location such as `http://localhost/x.umd.js`. Rebuild a package to get this. A dependency that the product loads with `require` (listed in `external`) has its own copy of this code, so rebuild that dependency too. You do not have to change anything.
+- Who sees a difference: only code that runs in Node.js with a global `document` or `location`, and that expected the location of the page from `import.meta.url`. We know of no package that does. In browsers the value is the same as before, for `<script>` and for `importScripts` in a classic worker. The output of `es`, `system` and `iife` does not change, and neither does the output of a package that does not use `import.meta.url`.
+- `umd` and `cjs` products built with `runin: 'browser'` no longer have a `require` of the Node.js module `url` for `import.meta.url`. Before, webpack 5 stopped with `Can't resolve 'url'` when it bundled such a product again.
+- The check of `import.meta.url` (`WPT_IMPORT_META_SHIM`) now runs again after minifying. A default parameter that uses `import.meta.url`, in a function that also has `var __filename`, now fails the build when `bMinify` is `true`. Before, the build succeeded and calling the function threw a `ReferenceError`. Rename the variable.
+- With `runin: 'browser'`, a parameter or a variable named `globalThis`, `encodeURI` or `encodeURIComponent` around `import.meta.url` now fails the build with `WPT_IMPORT_META_SHIM`, like `__filename` and `location`. Rename it.
+- A function with a parameter named `__filename` that calls `pathToFileURL(__filename)` itself no longer fails the build.
+- With `runin: 'browser'` and `bNodePolyfill: true`, a warning is printed when the product uses a Node.js global (`process`, `global`, `Buffer`, `setImmediate`, `__dirname`, `__filename`) that is not imported and not guarded by `typeof` or `try`. The warning has the module files and the names. The product does not change. Import what you need, such as `import process from 'process'`, or add a guard.
+
 ### rollup 5, Babel 8.1 and the gh-pages command (versions later than 1.1.47)
 - Building needs Node.js `^22.22.0 || >=24.11.0` (rollup 5 needs 22.22.0). The products do not need it.
 - Building uses rollup 5 (`^5.2.1`), `@babel/core` 8.1.9, and the current versions of the `@rollup` plugins. The options and return values of the functions, the error codes, and the module formats and exports of the products do not change. A package whose own scripts have `import { rollup } from 'rollup'` without declaring it gets rollup 5.

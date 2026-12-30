@@ -46,7 +46,12 @@
 | R15 targets 依值生效 | `git grep -n -E "targets (!==\|===) '(new\|old)'" -- src` | `src/rollupCode.mjs:51`、`src/rollupFile.mjs:161`、`src/rollupWorker.mjs:146`、`src/rollupWorkerCore.mjs:999` |
 | R15 不改呼叫端 opt | `git grep -n -E "^\s+opt\.\w+ = " -- src/rollupCode.mjs` | 0 處 |
 | R16/R17 建置期檢查 | `npx mocha --no-parallel test/unit-buildCheck.test.mjs --timeout 180000` | 24 passing(引用類 10、import.meta 類 12、runin 訊息 1、語法樹之走訪 1;2026-12-30 pt1932 rollup 5.2.1;走訪改回 `Object.keys` 者 7 紅);此前 23(2026-11-11 pt395) |
-| R16/R17 建置期錯誤碼 | `git grep -n -o -E "fail\('[A-Z_]+'" -- src/buildCheck.mjs` | 12 處(2026-12-08 wp1018 起;原 11):WPT_MIXED_EXPORTS(R29)、UNRESOLVED_IMPORT、WPT_BUILTIN_UNAVAILABLE、WPT_DYNAMIC_REQUIRE、WPT_WORKER_EXTERNAL ×2、WPT_CHECK_PARSE ×2、WPT_IMPORT_META_PROP、WPT_WORKER_IMPORT_META、WPT_IMPORT_META_SHIM_UNKNOWN、WPT_IMPORT_META_SHIM(以指令輸出為準);新增檢查一律經 `fail` |
+| R17 `import.meta.url` 之墊片 | `npx mocha --no-parallel test/unit-importMetaUrl.test.mjs --timeout 180000` | 27 passing(2026-12-30 pu1974) |
+| R17 墊片於真瀏覽器之取值 | `npx mocha --no-parallel test/e2e-importMetaUrl.test.mjs --timeout 180000` | 6 passing(2026-12-30 pu1974) |
+| R17 墊片運算式之單一站點 | `git grep -n "genImportMetaUrl(" -- src` | 2 行:`src/buildCheck.mjs` 定義與 `resolveImportMeta` 掛鉤之呼叫 |
+| R44 瀏覽器產物之 Node 全域 | `npx mocha --no-parallel test/unit-nodeGlobals.test.mjs --timeout 180000` | 11 passing(2026-12-30 pu1974) |
+| R44 之單一站點 | `git grep -n "findNodeGlobals(" -- src` | 2 行:`src/buildCheck.mjs` 定義與 `genBuildCheck` 之 `renderChunk` 內之呼叫 |
+| R16/R17 建置期錯誤碼 | `git grep -n -o -E "fail\('[A-Z_]+'" -- src/buildCheck.mjs` | 11 處(2026-12-30 pu1974;原 12):WPT_MIXED_EXPORTS(R29)、UNRESOLVED_IMPORT、WPT_BUILTIN_UNAVAILABLE、WPT_DYNAMIC_REQUIRE、WPT_WORKER_EXTERNAL ×2、WPT_CHECK_PARSE ×2、WPT_IMPORT_META_PROP、WPT_WORKER_IMPORT_META、WPT_IMPORT_META_SHIM_UNKNOWN;WPT_IMPORT_META_SHIM 改由 `failShim` 產生(壓縮前後共用),壓縮後之 WPT_CHECK_PARSE、WPT_IMPORT_META_SHIM_UNKNOWN 在 `pluginMin` 內直接 `this.error` |
 | R29 匯出形狀 | `npx mocha --no-parallel test/unit-mixedExports.test.mjs --timeout 180000` | 14 passing(約 12 秒;2026-12-08 wp1018;修前版 9 紅,餘 5 案為行為保持) |
 | R29 判定單一站點 | `git grep -n --untracked -E "WPT_MIXED_EXPORTS\|chunk\.exports" -- src ':!src/*.umd.js'` | 程式行只有 `src/buildCheck.mjs` 之 `genBuildCheck` 內 3 行(`if` 條件、具名清單、`fail('WPT_MIXED_EXPORTS', …)`);其餘命中為註解(R12 之匯出檢查用 `rollupFileCore` 交回之 exports,判的是「有無預設匯出」,非本規則)。他處另寫匯出形狀之混用判定即分歧 |
 | R30 vue 與 node polyfill 之外掛只經包裝取用 | `git grep -n --untracked -E "from 'rollup-plugin-vue'\|from 'rollup-plugin-node-polyfills'\|sourcemapPathTransform" -- src ':!src/*.umd.js'` | 3 行:`src/rollupVue.mjs` 之 `rollup-plugin-vue` import、`src/rollupNodePolyfills.mjs` 之 `rollup-plugin-node-polyfills` import、`src/rollupFile.mjs` 之 `sourcemapPathTransform`。他處直接 import 此二外掛即繞過本規則 |

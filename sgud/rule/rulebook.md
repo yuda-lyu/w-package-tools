@@ -11,7 +11,7 @@
 | `rulebook.md`(本檔) | 總說明、分冊索引、已確立的單一擁有者、已知缺陷與限制 | 〈二、已確立的單一擁有者〉、〈四之一、缺陷〉、〈四之二、設計限制〉 |
 | `rulebook_inventory.md` | 各條之盤點指令、測試指令與現值(改動涉及某條時,動工前後各跑一次) | 〈盤點指令總表〉 |
 | `rulebook_worker.md` | 輸入空間之軸、worker 之監聽與終止、隔離、資源釋放、方法呼叫之 this、事件、parfor | 〈〇、輸入空間之軸〉、R1～R4、R7、R8、R10、R13、R34、R41、R42 |
-| `rulebook_bundle.md` | 補全解析、換行、名稱只作資料、建置期檢查、回傳程式碼模式、targets、引用類、import.meta、匯出形狀、建置機路徑、外部套件預設匯入、內嵌於 html、說明文件之記憶體、打包之 lodash、未給 runin 之警告 | R5、R6、R11、R12、R14～R17、R29、R30、R32、R35～R37、R43 |
+| `rulebook_bundle.md` | 補全解析、換行、名稱只作資料、建置期檢查、回傳程式碼模式、targets、引用類、import.meta、匯出形狀、建置機路徑、外部套件預設匯入、內嵌於 html、說明文件之記憶體、打包之 lodash、未給 runin 之警告、Node 全域之警告 | R5、R6、R11、R12、R14～R17、R29、R30、R32、R35～R37、R43、R44 |
 | `rulebook_option.md` | babel 轉譯隔離、`opt.replace`、公開入口之 opt 檢測、進入時取定工作目錄與輸入 | R25、R27、R33、R38 |
 | `rulebook_clean.md` | 清空失敗即錯誤、內附 wsemi 之取用、暫存檔清理留痕、路徑在基準夾內之判定、輸入檢測先於清空與來源重疊、輸出檔相同即拒 | R18、R20、R26、R39、R40 |
 | `rulebook_error.md` | 錯誤一律往外拋、`WPT_` 碼 | R9、R19 |
@@ -30,6 +30,8 @@
 | 自有套件網址之樣式、能否改寫之判定與 GitHub 擁有者之取得(R21、R22) | `src/ownPkg.mjs` 之 `newCdnUrlRegex()`、`parseCdnUrl(url, pkName, pth)`、`getRepoOwner(pks)` | genDocsExams 與 modifyReadme 共用;新增 CDN 主機/形態只改此處;內部用,不入 jsdoc |
 | 產物檔名(`<名稱>.<格式>.<副檔名>`)(R40) | `src/rollupFile.mjs` 之 `getOutName` | `rollupFileCore` 與 `rollupFiles` 之相撞檢查共用;`hookNameDist` 只在其內呼叫 |
 | 未給 `runin` 之警告(R43) | `src/browserFiles.mjs` 之 `genBrowserWarning` | 內部用,不入 jsdoc;只由 `rollupFileCore` 呼叫 |
+| `import.meta.url` 之墊片運算式(R17) | `src/buildCheck.mjs` 之 `genImportMetaUrl` | 只由 `genBuildCheck` 之 `resolveImportMeta` 掛鉤呼叫;改其形者同改 `findShims`、`isShimFileUrl` 與 `shimNames` |
+| 瀏覽器產物之 Node 全域名單與判定(R44) | `src/buildCheck.mjs` 之 `nodeGlobals`、`findNodeGlobals` | 只由 `genBuildCheck` 之 `renderChunk` 呼叫 |
 | 範例頁 `app.html` 之文字(R35 ⑥) | `src/rollupVueToHtml.mjs` 之 `genAppHtml` | 檔名之三種寫法(網址、行內程式、註解)只在其內 |
 | README API 標記區之辨識、公開函數之收集與表格產生(R28) | `src/readmeApi.mjs` 之 `applyReadmeApi` | 內部用(以 `//` 註解,不入 jsdoc);`modifyReadme` 只呼叫它 |
 | 範例頁之產製(R21) | `src/genDocsExams.mjs` 之 `genDocsExams` | 各套件 `toolg` 只呼叫它,不自寫複製與取代;**不複製 dist、不複製他自有套件**(他自有套件一律改寫為其 gh-pages 網址) |
@@ -57,7 +59,7 @@
 | worker 建置期檢查 | `rollupWorkerCore` 之參數檢查、匯出檢查(`rollupFileCore` 之 exports)、`vm.Script` 語法檢查 | 新增可於建置期判定之錯誤一律在此 |
 | rollup chunk 資訊之取得 | `rollupFileCore`(內部函數) | 不經公開 opt 交出 |
 | 回傳程式碼模式之產出 | `rollupFileCore` 之 `bundle.generate` | 不寫檔;多項即 reject |
-| 建置期檢查(引用、import.meta、worker inner、入口匯出形狀 R29) | `src/buildCheck.mjs` 之 `genBuildCheck`(onwarn 記錄、外掛於 renderChunk 依產物判定) | 新增可依產物判定之建置期錯誤一律在此,以 `this.error` 拋 RollupError 並給 pluginCode;依本套件之 rollup ^5.2.1 之外掛 API;走訪語法樹一律經 `walkAst`(R16) |
+| 建置期檢查(引用、import.meta、worker inner、入口匯出形狀 R29、Node 全域 R44) | `src/buildCheck.mjs` 之 `genBuildCheck`(onwarn 記錄、`plugin` 於 terser 之前依產物判定、`pluginMin` 於其後再核對墊片) | 新增可依產物判定之建置期錯誤一律在此,以 `this.error` 拋 RollupError 並給 pluginCode;依本套件之 rollup ^5.2.1 之外掛 API;走訪語法樹一律經 `walkAst`(R16) |
 | vue 單檔元件之轉譯(R30) | `src/rollupVue.mjs` 之 `rollupVue` | 內部用;`rollupFile` 只呼叫它,不直接 `vue()` |
 | Node 內建模組之 polyfill(R30) | `src/rollupNodePolyfills.mjs` 之 `rollupNodePolyfills` | 內部用;`rollupFile` 只呼叫它,不直接 `nodePolyfills()` |
 | 清空資料夾 | `src/buildCheck.mjs` 之 `cleanFolderStrict` | cleanFolder 與 rollupFiles 皆經它;不得再直呼 `w.fsCleanFolder` |
@@ -88,8 +90,8 @@
 | w-pksupdate 之 ectScripts 原忽略 exit code、只搜 `[RollupError]`,非 RollupError 類之產製失敗(字串 reject、fs 錯誤)偵測不到 | 他 repo:w-pksupdate `src/ectScripts.mjs`(當版 `detectPrintedFailure`,其 R15 以堆疊框與固定字串判定) | 本套件側已於 2026-10-17 改字串 reject 為帶碼 Error 並使清理失敗不印 Error 物件(R19、R20);其餘屬該 repo |
 | (已修,2026-10-17 run01)rollupCode 之輸入暫存檔清理以 `unlinkSync` 並印出 Error 物件,與 R9 ② 之 `rmSync force` 寫法不一致 | 原 `src/rollupCode.mjs:138-148` | 已齊為 `rmTempFile`(R20) |
 | rollupFile 未呼叫 `bundle.close()` | `src/rollupFile.mjs` 之 generate/write 後 | 已知不修(全 src 無 closeBundle 外掛,現無後果;依 Rollup 文件應呼叫) |
-| (2026-11-11 pt395 外審 terra F1)**壓縮後墊片被改綁**:預設參數使用 `import.meta.url`、函數本體另以 `var` 宣告 `__filename`(umd 另 `location`)時,未壓縮產物正確且 R17② 正確放行(預設參數之作用域看不到本體之 `var`),terser 卻把預設參數內之全域參照改名為本體宣告之短名,產物載入呼叫即 `ReferenceError`;建置期檢查在 terser 之前,看不到 | terser(5.16.8、5.46.1、5.51.2 皆重現,`tmp` 實測;rollup 3.30.0 亦然,非本輪引入);`src/rollupFile.mjs:385`(檢查外掛)、`:393`(terser 在其後) | 待裁示:於 terser 之後加「墊片之全域參照未被改綁」之完整性檢查(與下一列之錨點收緊同輪),或接受為第三方限制。自有套件原始碼中預設參數使用 `import.meta.url` 者 0 處(2026-11-11 全庫 `src` 搜尋) |
-| (2026-11-11 pt395 外審 terra F3)**墊片錨點過寬**:`findShimRanges` 把任何 `.pathToFileURL(__filename)` 呼叫當墊片(未確認為 rollup 之 `require('u' + 'rl')` 形),使用者自己之此類呼叫位於參數 `__filename` 之函數內即被誤擋;又只要找到 1 個錨點即不觸發 `WPT_IMPORT_META_SHIM_UNKNOWN`,真墊片改形而另有使用者呼叫時 fail-closed 失效 | `src/buildCheck.mjs:250-267`、`:500-503`;rollup 3.30.0 與 4.67.4 皆然 | 待裁示(與上一列同輪):錨點限 rollup 之墊片形並逐處核對。自有套件原始碼中 `pathToFileURL(__filename)` 只出現於註解(2026-11-11 全庫 `src` 搜尋) |
+| (已修,2026-12-30 pu1974)(2026-11-11 pt395 外審 terra F1)**壓縮後墊片被改綁**:預設參數使用 `import.meta.url`、函數本體另以 `var` 宣告墊片所引用之名稱時,未壓縮產物正確,terser 把預設參數內之全域參照改綁到本體之宣告,呼叫即 `ReferenceError` | terser 5.16.8、5.46.1、5.51.2 皆重現 | 換用自給之墊片後仍在,故於 terser 之後再核對一次(R17 之 `pluginMin`),命中即 `WPT_IMPORT_META_SHIM` |
+| (已修,2026-12-30 pu1974)(2026-11-11 pt395 外審 terra F3)**墊片錨點過寬**:使用者自己之 `.pathToFileURL(__filename)` 被當墊片,位於參數 `__filename` 之函數內即被誤擋;真墊片改形而另有使用者之同名呼叫時不觸發 `WPT_IMPORT_META_SHIM_UNKNOWN` | 原 `findShimRanges` | 錨點改為墊片才有之形,並與所給之個數逐處核對(R17 之 `findShims`);兩格各有測試 |
 
 ### 四之二、設計限制(文件化,不修)
 
@@ -107,7 +109,7 @@
 | rollupFile 恆讀 cwd 之 package.json | banner 用,回傳模式與 `bBanner:false` 亦讀;cwd 無 package.json 即 reject ENOENT(可選改為 bBanner 為真才讀,未做) |
 | 未壓縮產物不可重現(逐位元組) | rollupCode 之輸入暫存檔名含隨機 id,commonjs 外掛以檔名衍生變數名(`temp<隨機>`),bMinify false 之產物每次建置不同(修前即如此;壓縮後被 mangle 而相同) |
 | 以具名匯入取 CJS 模組不存在之匯出得 undefined(R16 外) | commonjs 互通無法靜態得知 CJS 之匯出;Node 原生 ESM 為 SyntaxError。建置不擋 |
-| umd/cjs 之 `import.meta.url` 為產物檔之 URL(R17) | 非原始碼位置(打包後模組位置為 bundle 所在資料夾);iife 依 `document.currentScript`,於 Node 或瀏覽器 worker 載入即 `document is not defined`。umd 之墊片依宿主全域選分支(rollup 3.30.0 與 4.67.4 皆然,2026-11-11 外審 terra F2):classic worker 以 `importScripts` 載入 umd 時得 worker 本身之 `location.href`(非該 umd 檔),Node 宿主若有全域 `location` 亦得該值;cjs 不受 `location` 影響 |
+| umd/cjs 之 `import.meta.url` 為產物檔之 URL(R17) | 非原始碼位置(打包後模組位置為 bundle 所在資料夾);iife 依 `document.currentScript`,於 Node 或瀏覽器 worker 載入即 `document is not defined`。umd、cjs 於 Node 依 `__filename`,不受全域 `document`、`location` 影響(2026-12-30 pu1974 起;此前 umd 於 Node 有此二者之一即得錯值);瀏覽器之 classic worker 以 `importScripts` 載入 umd 時得 worker 本身之 `location.href`(非該 umd 檔) |
 | rollupFile 直呼之 iife × 明列之 Node 外部模組 | external 以全域識別子傳入,Node 端載入即 ReferenceError(w-batch 以 `toolg/assignNodePks.mjs` 後處理,刻意);未明列者建置即失敗(R16 ②) |
 | runin browser 之一般產物引用 Node 內建模組 | Node 端可用(全庫 23 套件以此建 Node 用之 umd),瀏覽器分支取全域為 undefined;屬呼叫端以 runin、external、bNodePolyfill 設定之責任(R16 ①豁免) |
 | 非字面值之動態 `import(變數)`、try 內之字面 `require`(commonjs 預設保留原生) | 不經解析,建置不擋(R16 已知限制) |

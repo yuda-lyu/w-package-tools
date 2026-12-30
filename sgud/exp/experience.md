@@ -149,3 +149,28 @@
 - **相依升版要另試「已有 lock 之使用端升版」**:`jsdoc-vuejs` 4 於全新安裝時落在根目錄而一切正常,於已有 lock 且根目錄為 Vue 2.7 之使用端升版時落在本套件之巢狀夾,`.jsdoc` 所寫之 `node_modules/jsdoc-vuejs` 即落空。只測全新安裝看不出。
 - **以外部程式之成敗推論狀態,要先分出失敗之種類**:`git clone --branch` 失敗同時涵蓋「沒有分支」與「連不上」,當成前者會另建沒有歷史之分支,到推送才失敗而訊息指向別處。改以 `git ls-remote --exit-code` 之離開碼判定;分支名給完整參照名,只給短名者依路徑尾段比對。
 - **大型套件之建置記憶體隨 sourcemap 而定**:1 GB 上限內,含 map 之單次建置於新舊兩版皆不足;不產 map 並把打包與壓縮拆成兩個行程即可完成,以舊版試做時產物與該套件已提交者只差換行。驗證受記憶體限制時先拆步驟,不調高上限。
+
+## 三十七、`import.meta.url` 之墊片改為自給、瀏覽器產物之 Node 全域警告(R17、R44;2026-12-30 pu1974)
+
+- **環境要以「自己需要之東西」判斷,不以「別的環境才有之東西」排除**:rollup 之預設墊片以「沒有 `document`」推定為 Node,Node 內有假 DOM 時即判錯。需要的是檔案位置,就先問 `__filename` 在不在。瀏覽器版產物另須防打包工具給的假 `__filename`(webpack 5 預設為 `/index.js`),才加驗 `process.versions.node`。
+- **三種環境之實測(改前 → 改後,umd)**:
+
+  | 環境 | 改前 | 改後 |
+  |---|---|---|
+  | Node,沒有 `document` | 產物檔之網址 | 同 |
+  | Node,`document.baseURI` 為 `about:blank` | 載入即 `ERR_INVALID_URL` | 產物檔之網址 |
+  | Node,`document.baseURI` 為 `http://localhost/` | `http://localhost/<檔名>`,其後之 `fileURLToPath`、`createRequire` 才失敗 | 產物檔之網址 |
+  | 瀏覽器 `<script>`、動態插入、內嵌 | script 之網址(內嵌者以頁面為基準) | 同 |
+  | classic worker 之 `importScripts` | worker 本身之網址 | 同 |
+
+  cjs 於 rollup 5 另以 `module.require` 判斷 Node,改前於有 `document` 時本來就正確;故修前之紅案只見於 umd。
+- **掛鉤之三種寫法都要驗**:`resolveImportMeta` 對 `import.meta.url`、`new URL('./x', import.meta.url)` 給 `'url'`,對解構 `let { url } = import.meta` 給 `null`(裸用),須回傳物件 `({ url: … })`。掛鉤一回傳值,rollup 就不再宣告 `_documentCurrentScript`,須自行以 `intro` 補上;但 rollup 仍會使 `document`、`require`、`URL` 之同名宣告改名避讓。
+- **新墊片不可引用常見之匯入名**:草案以裸名 `process` 判斷 Node,全庫有多個 Node 端套件寫 `import process from 'process'` 且未給 `runin`,`process` 即綁到該匯入,原可建置者會被 R17② 擋下。改用 `globalThis.process`。
+- **瀏覽器版產物不能寫 `require('url')`**:webpack 5.109 之 web 目標把它當成要打包之模組,報 `Can't resolve 'url'`;寫在 `typeof` 守衛後面也一樣,因為打包工具靜態解析 `require(字面值)`。`process.getBuiltinModule` 可避開,但 Node 20.16、22.3 起才有,故自行由 `__filename` 換算。
+- **自行換算檔案網址之邊界**:`\\?\C:\…` 前綴(以長路徑載入時 `__filename` 會保留)、`\\?\UNC\…`、`\\主機\分享`、`#` 與 `?`(`encodeURI` 不編碼)、`~`(Node 26 之 `pathToFileURL` 編碼為 `%7E`,`encodeURI` 不編碼,還原相同)。以 `pathToFileURL(p, { windows })` 為對照,Windows 與 posix 兩種路徑可在同一機器上驗。
+- **eslint-scope 不解析 script 最外層之宣告**:umd 有包裝函數而看不出問題,cjs 之最外層 `var` 則 `ref.resolved` 為 `null`,只看它會同時誤擋(自己補的快照)與漏擋(最外層之同名宣告)。以 `globalScope.set` 補查。
+- **錨點取自己才寫得出之內容**:原以 `.pathToFileURL(__filename)` 認墊片,使用者也會這樣寫。改以 `new URL('<本產物檔名>', X.baseURI)` 為錨點,再往外找另一分支為檔案網址之條件運算式;並記下給了幾個,少一個就失敗。
+- **既有測試以字串改寫產物來模擬者,換墊片後要重看**:`unit-buildCheck` 有一案把第一個 `+ __filename` 改名以模擬改名避讓,新墊片內亦有該字樣,改到的是墊片而非使用者之程式。紅案先看是判定變了,還是模擬改錯了對象。
+- **驗「換新產物後可載入」要連同外部引用之相依**:有套件換上新產物後,於有 `document` 之 Node 仍拋 `ERR_INVALID_URL`,堆疊指向它以外部引用載入之另一自有套件(舊版 `dist`);把該相依也換成新產物即通過。失敗先看堆疊指到哪個 `dist`,再判斷是誰的缺陷。
+- **抽樣變異之存活項多在「少一個條件仍全綠」處**:本輪 200 項存活 36,補 20 項(再打包之 worker、墊片位於使用者之條件運算式內、他區塊之同名宣告、直接 `eval`、訊息之格式名等),其餘 16 項為等價(第三方以同一分支處理兩值、重複之過濾、比較兩邊同加常數)。
+- **試建他套件時,外掛之安裝位置也是輸入**:polyfill 只注入工作目錄之 `node_modules`。以本 repo 之外掛試建他套件,外掛自己之模組落在該範圍外而未注入,產生 4 則假警告;改由該套件自己之 `node_modules` 取外掛後消失。

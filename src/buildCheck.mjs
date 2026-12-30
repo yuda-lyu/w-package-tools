@@ -7,12 +7,13 @@ import wsemip from './wsemip.umd.js'
 import { wptError, isPathStr, msgFsState } from './wptCommon.mjs'
 
 
-//buildCheck, 內部用(非公開API): 建置期檢查(帳本R16、R17、R29)與清空資料夾(帳本R18)
+//buildCheck, 內部用(非公開API): 建置期檢查(帳本R16、R17、R29、R44)與清空資料夾(帳本R18)
 //  R29 匯出形狀: 非es、system格式之入口同時有default與具名匯出即錯誤(產物之module.exports成為{ default, ...具名 }而非default本身); worker之inner除外
 //  R16 引用: 產物仍引用之無法解析裸引用(Node內建模組除外, 受try/catch守衛之動態import()只警告)即錯誤; 產物不可能取得內建模組者(iife、瀏覽器且bNodePolyfill)不豁免; commonjs動態require樁之未受守衛呼叫即錯誤; 瀏覽器worker之inner不得引用外部模組(rollupWorkerCore以imports與findFreeRequires判定)
-//  R17 import.meta: 非es格式存活之url以外屬性未受守衛即錯誤; umd/cjs之url墊片內之__filename(umd另有location)不得綁到產物內之宣告(依輸出之實際綁定判定)
+//  R44 瀏覽器產物之Node全域: runin為browser且bNodePolyfill時, 產物內未受守衛之process等全域(polyfill只補node_modules內之.js)只警告
+//  R17 import.meta: 非es格式存活之url以外屬性未受守衛即錯誤; umd/cjs之import.meta.url以本檔之墊片(genImportMetaUrl)取代rollup預設者, 墊片所引用之全域不得綁到產物內之宣告(依輸出之實際綁定判定, 壓縮後再判定一次)
 //  R18 清空: 非success即拋錯, 暫時性占用與並發刪除自寫重試, 拒絕清空根目錄與cwd(含其上層)
-//  rollup依本套件package.json所列之5.x(使用端根目錄另有他版rollup時, npm為本套件另裝於其巢狀node_modules); 用onwarn、moduleParsed、resolveImportMeta、renderChunk、chunk.imports、chunk.dynamicImports、chunk.modules之renderedLength、this.getModuleInfo, rollup 4、5皆有
+//  rollup依本套件package.json所列之5.x(使用端根目錄另有他版rollup時, npm為本套件另裝於其巢狀node_modules); 用onwarn、moduleParsed、renderStart、resolveImportMeta、intro、renderChunk、chunk.imports、chunk.dynamicImports、chunk.modules之renderedLength、this.getModuleInfo, rollup 4、5皆有
 
 
 //commonjs外掛(24.x)把require(非字面值)與非呼叫之require參照換成引用此模組之commonjsRequire(未設dynamicRequireTargets時為呼叫即拋Could not dynamically require之樁)
@@ -22,12 +23,17 @@ const cjsRequireStub = 'commonjsRequire'
 //rollup於非es格式只模擬url, 其餘屬性換成undefined(呼叫則拋錯), 裸import.meta只得{ url }
 const metaUrl = 'url'
 
-//umd/cjs之url墊片以free之__filename取Node端位置(umd另以typeof location判斷), 同名宣告在墊片之作用域鏈上即被劫持:
-//  rollup(4起)把模組頂層之__filename宣告改名(如__filename$1)而避讓, umd頂層之location不改名; 函數、區塊、迴圈、參數、catch參數之同名宣告不改名, 故依輸出之實際綁定判定, 不依原始碼之宣告
-const shimNames = {
-    umd: ['__filename', 'location'],
-    cjs: ['__filename'],
-}
+//umd/cjs之url墊片所引用之全域, 同名宣告在墊片之作用域鏈上即被劫持:
+//  rollup於使用import.meta處之各層作用域避讓document、require、URL(同名宣告改名), __filename只於模組頂層避讓(如__filename$1), umd頂層之location與其餘者不避讓; 函數、區塊、迴圈、參數、catch參數之同名宣告不改名, 故依輸出之實際綁定判定, 不依原始碼之宣告
+//  process以globalThis.process取得, 不列入: Node端套件常有import process from 'process', 以裸名引用即綁到該匯入而使原可建置者失敗
+const shimNames = ['__filename', 'location', 'document', 'globalThis', 'require', 'URL', 'encodeURI', 'encodeURIComponent']
+
+//墊片所用之document.currentScript快照: 只在載入當下有值, 函數內較晚取用者須用快照; 沿用rollup預設墊片之變數名, rollup會使同名宣告避讓
+const shimScript = '_documentCurrentScript'
+const shimIntro = `var ${shimScript} = typeof document !== 'undefined' ? document.currentScript : null;`
+
+//瀏覽器內不存在之Node全域: 前五者rollup-plugin-node-polyfills只於node_modules內之.js補上, setImmediate一律不補
+const nodeGlobals = ['process', 'global', 'Buffer', '__dirname', '__filename', 'setImmediate']
 
 
 //isNodeBuiltin, Node內建模組(依執行建置之Node之module.isBuiltin, 含node:前綴與子路徑如stream/promises)
@@ -252,43 +258,113 @@ function getDynImportSites(ast, source) {
 }
 
 
-//findShimRanges, 輸出中之url墊片範圍: 以pathToFileURL(__filename)之呼叫為錨點, 其外為`.href`再外為墊片之條件運算式(含typeof location之判斷與location.href分支, 見rollup之importMetaMechanisms)
-function findShimRanges(ast) {
-    let ranges = []
+//genImportMetaUrl, umd與cjs之import.meta.url之值(運算式字串), 取代rollup之預設墊片: 預設者先判有無document, Node內已有全域document(測試環境、伺服端渲染)時求得錯的位置或拋ERR_INVALID_URL
+//  Node端: 有__filename(由外層CommonJS提供, 包裝函數內可見)即以其求得檔案網址, 不看document與location
+//    runin為nodejs: 以Node之url模組轉換
+//    runin為browser: 產物可能再經webpack、vite打包, 其__filename為打包工具所給之假值, 故另須確為Node(process.versions.node)或沒有瀏覽器全域; 不寫require('url'), 否則webpack 5找不到url而建置失敗;
+//      故自行轉換: 磁碟代號(含長路徑前綴\\?\)、網路分享(\\主機\分享)、posix三種路徑, 所得經fileURLToPath還原皆與Node之pathToFileURL相同
+//  其餘(script標籤、importScripts、new Function等沒有__filename者): 同rollup之預設墊片
+//  不用?.等新語法: 掛鉤之回傳值不經babel轉譯
+function genImportMetaUrl(format, runin, fileName) {
+    let bUmd = format === 'umd'
+    let cond = `typeof __filename === 'string'`
+    let url = `require('u' + 'rl').pathToFileURL(__filename).href`
+    if (runin !== 'nodejs') {
+        cond += ` && (typeof document === 'undefined'${bUmd ? ` && typeof location === 'undefined'` : ''} || typeof globalThis === 'object' && globalThis.process && globalThis.process.versions && typeof globalThis.process.versions.node === 'string')`
+        url = `'file:' + encodeURI(__filename.charAt(0) === '/' ? '//' + __filename : __filename.replace(/\\\\/g, '/').replace(/^\\/\\/\\?\\/UNC\\//i, '//').replace(/^(\\/\\/\\?\\/)?(?=[a-z]:)/i, '///')).replace(/[?#]/g, encodeURIComponent)`
+    }
+    let web = `(${shimScript} && ${shimScript}.tagName.toUpperCase() === 'SCRIPT' && ${shimScript}.src || new URL(${JSON.stringify(fileName)}, document.baseURI).href)`
+    return `(${cond} ? ${url} : ${bUmd ? `typeof document === 'undefined' ? location.href : ` : ''}${web})`
+}
+
+
+//isShimFileUrl, node是否為墊片之Node端分支(genImportMetaUrl之兩種url), 壓縮前後皆同形
+function isShimFileUrl(node) {
+    if (node.type === 'BinaryExpression') {
+        return node.operator === '+' && node.left.type === 'Literal' && node.left.value === 'file:'
+    }
+    let call = node.type === 'MemberExpression' && !node.computed && node.property.name === 'href' ? node.object : {}
+    return call.type === 'CallExpression' && call.callee.type === 'MemberExpression' && !call.callee.computed && call.callee.property.name === 'pathToFileURL'
+}
+
+//findShims, 輸出中之url墊片: 以`new URL('<產物檔名>', document.baseURI)`為錨點, 往外至另一分支為檔案網址(isShimFileUrl)之條件運算式; 只有單獨之pathToFileURL(__filename)者為使用者自己之呼叫, 不是墊片
+//  回傳{ shims: 條件運算式節點之陣列, nLost: 有錨點而找不到其條件運算式者之個數 }
+function findShims(ast, fileName) {
+    let shims = []
+    let nLost = 0
     walkAst(ast, (node, parents) => {
-        if (node.type === 'CallExpression' &&
-            node.callee && node.callee.type === 'MemberExpression' && !node.callee.computed && node.callee.property.name === 'pathToFileURL' &&
-            node.arguments.length > 0 && node.arguments[0].type === 'Identifier' && node.arguments[0].name === '__filename') {
-            let top = node
-            let p1 = parents[parents.length - 1]
-            let p2 = parents[parents.length - 2]
-            if (p1 && p1.type === 'MemberExpression' && p1.object === node && p2 && p2.type === 'ConditionalExpression' && p2.consequent === p1) {
-                top = p2
-            }
-            ranges.push([top.start, top.end])
+        if (node.type !== 'NewExpression' || node.arguments.length !== 2) {
+            return true
+        }
+        let [a, b] = node.arguments
+        if (a.type !== 'Literal' || a.value !== fileName || b.type !== 'MemberExpression' || b.computed || b.property.name !== 'baseURI') {
+            return true
+        }
+        let shim = parents.findLast((p) => p.type === 'ConditionalExpression' && (isShimFileUrl(p.consequent) || isShimFileUrl(p.alternate)))
+        if (shim) {
+            shims.push(shim)
+        }
+        else {
+            nLost++
         }
         return true
     })
-    return ranges
+    return { shims, nLost }
 }
 
-function parseScript(code) {
-    return acorn.parse(code, { ecmaVersion: 'latest', sourceType: 'script', ranges: true, locations: true, allowReturnOutsideFunction: true, allowHashBang: true })
+//checkShims, 解析輸出並核對各墊片所引用之全域: 回傳{ n: 墊片個數, nLost, hits: 被綁走者之說明 }
+//  墊片內之識別字除currentScript之快照(須有宣告)外, 皆須為shimNames所列且未綁到產物內之宣告; 壓縮器改綁時會一併改名, 故名稱不在表內者亦為被綁走
+function checkShims(code, fileName) {
+    let ast = parseScript(code)
+    let sm = analyzeScope(ast)
+    let { shims, nLost } = findShims(ast, fileName)
+    let scripts = shims.map((shim) => {
+        let name = ''
+        walkAst(shim, (node) => {
+            if (node.type === 'MemberExpression' && !node.computed && node.property.name === 'tagName') {
+                name = node.object.name
+            }
+            return true
+        })
+        return name
+    })
+    let hits = []
+    for (let ref of sm.scopes.flatMap((sc) => sc.references)) {
+        let { name, range } = ref.identifier
+        let i = shims.findIndex((shim) => range[0] >= shim.start && range[1] <= shim.end)
+        if (i < 0) {
+            continue
+        }
+        let v = ref.resolved || sm.globalScope.set.get(name) //cjs沒有包裝函數, 其最外層宣告於eslint-scope不作靜態解析(resolved為null), 須另查
+        if (name === scripts[i] ? v : (!v && shimNames.includes(name))) {
+            continue
+        }
+        let d = v && v.defs[0]
+        hits.push(`${name}(${d ? `${d.type} at output line ${d.name.loc.start.line}` : 'not declared'})`)
+    }
+    return { n: shims.length, nLost, hits: [...new Set(hits)] }
 }
 
-function analyzeScope(ast) {
+//  sourceType為module供解析單一模組之程式碼(es格式者含import.meta), 其餘為整個產物
+function parseScript(code, sourceType = 'script') {
+    return acorn.parse(code, { ecmaVersion: 'latest', sourceType, ranges: true, locations: true, allowReturnOutsideFunction: true, allowHashBang: true })
+}
+
+function analyzeScope(ast, sourceType = 'script') {
     //fallback: 遇eslint-scope不認得之新語法節點時逐鍵走訪, 不因分析器版本而使合法建置失敗
     //ignoreEval: 本檢查為純語彙之同名綁定判定, 直接eval使作用域成為動態時仍須查到語彙宣告(否則漏擋)
-    return eslintScope.analyze(ast, { ecmaVersion: 2022, sourceType: 'script', fallback: 'iteration', ignoreEval: true })
+    return eslintScope.analyze(ast, { ecmaVersion: 2022, sourceType, fallback: 'iteration', ignoreEval: true })
 }
 
 
-//guardedByTypeofRequire, node是否位於以typeof require為條件之分支內(條件式之consequent/alternate、if之分支、&&或||之右運算元; 不跨函數邊界)
-function guardedByTypeofRequire(node, parents, code) {
-    let hasTypeof = (n) => n && /typeof\s+require\b/.test(code.slice(n.start, n.end))
+//guardedByTypeof, node是否位於以typeof <name>為條件之分支內(條件式之consequent/alternate、if之分支、&&或||之右運算元)
+//  bCrossFun: 是否跨函數邊界; 守衛分支內所建立之函數, 其守衛成立才存在
+function guardedByTypeof(name, node, parents, code, bCrossFun = false) {
+    let re = new RegExp(`typeof\\s+${name}\\b`)
+    let hasTypeof = (n) => n && re.test(code.slice(n.start, n.end))
     for (let i = parents.length - 1; i >= 0; i--) {
         let p = parents[i]
-        if (funTypes.includes(p.type)) {
+        if (funTypes.includes(p.type) && !bCrossFun) {
             return false
         }
         let inside = (n) => n && node.start >= n.start && node.end <= n.end
@@ -303,39 +379,66 @@ function guardedByTypeofRequire(node, parents, code) {
 }
 
 
-//findFreeRequires, cjs輸出中未宣告之require參照(瀏覽器worker內無require): 排除typeof判斷、以typeof require為條件之分支與try區塊內者, 回傳各參照之行號
-function findFreeRequires(code) {
-    if (code.indexOf('require') < 0) {
+//findFreeRefs, 程式碼中未宣告而未受守衛之參照: 排除typeof判斷、以typeof <該名稱>為條件之分支與try區塊內者, 回傳[{ name, line }]
+function findFreeRefs(code, names, { sourceType, bCrossFun } = {}) {
+    if (!names.some((name) => code.includes(name))) {
         return []
     }
-    let ast = parseScript(code)
-    let sm = analyzeScope(ast)
-    let free = new Set()
-    for (let ref of sm.globalScope.through) {
-        if (ref.identifier.name === 'require') {
-            free.add(ref.identifier.range[0])
-        }
-    }
-    let lines = []
+    let ast = parseScript(code, sourceType)
+    let sm = analyzeScope(ast, sourceType)
+    let free = new Set(sm.globalScope.through.map((ref) => ref.identifier).filter((v) => names.includes(v.name) && !sm.globalScope.set.has(v.name)).map((v) => v.range[0]))
+    let refs = []
     walkAst(ast, (node, parents) => {
-        if (node.type === 'Identifier' && node.name === 'require' && free.has(node.start)) {
+        if (node.type === 'Identifier' && names.includes(node.name) && free.has(node.start)) {
             let parent = parents[parents.length - 1]
-            if (!(parent && parent.type === 'UnaryExpression' && parent.operator === 'typeof') && !inTryBlock(node, parents) && !guardedByTypeofRequire(node, parents, code)) {
-                lines.push(node.loc.start.line)
+            if (!(parent && parent.type === 'UnaryExpression' && parent.operator === 'typeof') && !inTryBlock(node, parents) && !guardedByTypeof(node.name, node, parents, code, bCrossFun)) {
+                refs.push({ name: node.name, line: node.loc.start.line })
             }
         }
         return true
     })
-    return lines
+    return refs
+}
+
+//findFreeRequires, cjs輸出中未宣告之require參照(瀏覽器worker內無require), 回傳各參照之行號
+function findFreeRequires(code) {
+    return findFreeRefs(code, ['require']).map((v) => v.line)
+}
+
+//findNodeGlobals, 產物內未受守衛之Node全域(nodeGlobals), 回傳[{ id, names }]
+//  逐模組以tree-shaking後之程式碼判定; 模組內未宣告者可能為他模組之頂層宣告(如由polyfill匯入之process), 故再以整個產物確認確為全域: rollup使頂層宣告避讓產物所用之全域, 兩者不會同名並存
+//  無法解析者略過: 本項只供警告, 語法不合者由其後之壓縮或載入回報
+function findNodeGlobals(code, modules, format) {
+    let find = (c, sourceType) => {
+        try {
+            return new Set(findFreeRefs(c, nodeGlobals, { sourceType, bCrossFun: true }).map((v) => v.name))
+        }
+        catch (err) {
+            return new Set()
+        }
+    }
+    let r = Object.entries(modules).filter(([, m]) => m.renderedLength > 0).map(([id, m]) => ({ id, names: [...find(m.code, 'module')] })).filter((v) => v.names.length > 0)
+    if (r.length === 0) {
+        return []
+    }
+    let all = find(code, format === 'es' ? 'module' : 'script')
+    return r.map((v) => ({ ...v, names: v.names.filter((name) => all.has(name)) })).filter((v) => v.names.length > 0)
 }
 
 
-//genBuildCheck, 供rollupFileCore: 回傳{ onwarn, plugin }, onwarn記錄rollup之UNRESOLVED_IMPORT(照常輸出警告), plugin(須置於terser之前)於renderChunk依產物判定, 不通過即this.error(RollupError)
+//genBuildCheck, 供rollupFileCore: 回傳{ onwarn, plugin, pluginMin }, onwarn記錄rollup之UNRESOLVED_IMPORT(照常輸出警告), plugin(須置於terser之前)於renderChunk依產物判定, 不通過即this.error(RollupError); pluginMin(須置於terser之後)對壓縮後之產物再核對一次墊片
 //  cfg: { external(呼叫端明列之external陣列), runin, bNodePolyfill, workerInner(rollupWorkerCore之inner: 'nodejs'或'browser', 一般建置為null; inner另有R16③、R17③之檢查且不受R29) }
 function genBuildCheck(cfg = {}) {
     let unresolved = new Map() //source -> Set(importer)
     let survivors = {} //module id -> Set(存活之屬性名, 裸用為'(bare)')
     let stubUsers = {} //module id -> getStubRefs
+    let nShims = 0 //本次產出所給之墊片個數
+    let shimLost = null //壓縮前核對墊片時之nLost, null為本次產出不須核對
+
+    //failShim, 墊片被綁走時之錯誤(壓縮前後共用)
+    let failShim = (ctx, fmt, hits, when) => {
+        ctx.error({ code: 'WPT_IMPORT_META_SHIM', message: `[w-package-tools] import.meta.url in format[${fmt}] is emulated by a shim that references the globals ${shimNames.join('/')}, but ${when} ${hits.join(', ')}, so the shim binds to that declaration (TDZ or wrong value at runtime); rename the declaration in the sources (including bundled dependencies)` })
+    }
 
     let onwarn = (warning, warn) => {
         if (warning.code === 'UNRESOLVED_IMPORT' && typeof warning.exporter === 'string') {
@@ -349,18 +452,30 @@ function genBuildCheck(cfg = {}) {
 
     let plugin = {
         name: 'wpt-build-check',
+        renderStart() {
+            nShims = 0
+            shimLost = null
+        },
+        intro() {
+            return nShims > 0 ? shimIntro : '' //rollup於各模組產出後才取intro; 掛鉤自行給值時rollup不宣告此快照
+        },
         moduleParsed(info) {
             if (info.ast && info.importedIds.includes(cjsDynamicModulesId)) {
                 stubUsers[info.id] = getStubRefs(info.ast)
             }
         },
-        resolveImportMeta(prop, { moduleId }) {
-            //rollup只對tree-shaking後存活之import.meta呼叫此掛鉤(帶屬性名, 裸用或非常值之計算屬性為null), 故死碼內之取用不誤擋; 回傳null交還rollup之預設墊片
+        resolveImportMeta(prop, { moduleId, format, chunkId }) {
+            //rollup只對tree-shaking後存活之import.meta呼叫此掛鉤(帶屬性名, 裸用或非常值之計算屬性為null), 故死碼內之取用不誤擋; 回傳null交還rollup之預設(url以外之屬性為undefined, 其餘格式之url照舊; worker之inner不得使用url, R17③)
             if (!survivors[moduleId]) {
                 survivors[moduleId] = new Set()
             }
             survivors[moduleId].add(prop === null ? '(bare)' : prop)
-            return null
+            if (cfg.workerInner || (format !== 'umd' && format !== 'cjs') || (prop !== null && prop !== metaUrl)) {
+                return null
+            }
+            nShims++
+            let url = genImportMetaUrl(format, cfg.runin, chunkId)
+            return prop === null ? `({ url: ${url} })` : url
         },
         renderChunk(code, chunk, outputOptions) {
             let fmt = outputOptions.format
@@ -454,6 +569,14 @@ function genBuildCheck(cfg = {}) {
                 }
             }
 
+            //R44: 瀏覽器產物內未受守衛之Node全域, 只警告; 只查bNodePolyfill者(已表明供瀏覽器使用), 未開者含大量以預設runin建置之Node端套件, 使用process為正常
+            if (cfg.runin === 'browser' && cfg.bNodePolyfill === true) {
+                let gs = findNodeGlobals(code, chunk.modules, fmt)
+                if (gs.length > 0) {
+                    this.warn({ code: 'WPT_NODE_GLOBAL', message: `[w-package-tools] Node global(s) used without import do not exist in browsers, and bNodePolyfill does not provide them here, so running that code throws ReferenceError: ${gs.map((v) => `${v.names.join(', ')} in module[${relId(v.id)}]`).join('; ')}; import them (e.g. import process from 'process', import { Buffer } from 'buffer') or guard them with typeof` })
+                }
+            }
+
             //R17: import.meta(只看存活者); es與system原樣保留import.meta, 不檢查
             let used = Object.keys(survivors).filter(rendered)
             if (used.length === 0 || ((fmt === 'es' || fmt === 'system') && !cfg.workerInner)) {
@@ -496,48 +619,54 @@ function genBuildCheck(cfg = {}) {
             checkBrowserInner()
 
             //R17②: umd/cjs之url墊片劫持
-            let names = shimNames[fmt]
-            if (!names || !bUrl) {
+            if ((fmt !== 'umd' && fmt !== 'cjs') || !bUrl) {
                 return null
             }
-            let ast = null
-            let sm = null
+            let r = null
             try {
-                ast = parseScript(code)
-                sm = analyzeScope(ast)
+                r = checkShims(code, chunk.fileName)
             }
             catch (err) {
                 fail('WPT_CHECK_PARSE', `can not analyze the output for the import.meta.url shim: ${err.message}`)
             }
-            let ranges = findShimRanges(ast)
-            if (ranges.length === 0) {
-                //fail-closed: rollup改版使墊片結構不同時不可靜默略過
-                fail('WPT_IMPORT_META_SHIM_UNKNOWN', `import.meta.url is used in format[${fmt}] but its shim (pathToFileURL(__filename)) is not found in the output; this rollup version is not supported by the check`)
+            if (r.n < nShims) {
+                //fail-closed: 所給之墊片須逐處找到, 其結構被他外掛或rollup改版改變時不可靜默略過
+                fail('WPT_IMPORT_META_SHIM_UNKNOWN', `import.meta.url is used in format[${fmt}] but ${nShims - r.n} of its ${nShims} shim(s) can not be found in the output, so they can not be checked`)
             }
-            let hits = []
-            for (let sc of sm.scopes) {
-                for (let ref of sc.references) {
-                    let nm = ref.identifier.name
-                    if (!names.includes(nm) || !ref.resolved) {
-                        continue
-                    }
-                    let st = ref.identifier.range[0]
-                    if (!ranges.some(([a, b]) => st >= a && st < b)) {
-                        continue
-                    }
-                    let d = ref.resolved.defs[0]
-                    let ln = d && d.name && d.name.loc ? d.name.loc.start.line : '?'
-                    hits.push(`${nm}(${d ? d.type : '?'} at output line ${ln})`)
-                }
+            if (r.hits.length > 0) {
+                failShim(this, fmt, r.hits, 'the bundle declares')
             }
-            if (hits.length > 0) {
-                fail('WPT_IMPORT_META_SHIM', `import.meta.url in format[${fmt}] is emulated by a shim that references ${names.join('/')}, but the bundle declares ${[...new Set(hits)].join(', ')}, so the shim binds to that declaration (TDZ or wrong value at runtime); rename the declaration in the sources (including bundled dependencies)`)
+            shimLost = r.nLost
+            return null
+        },
+    }
+
+    //pluginMin, R17②之壓縮後核對: terser把預設參數內之全域參照改綁到函數本體之同名var(未壓縮時正確), 只在壓縮後才看得到
+    //  墊片可能因死碼移除而變少, 故不比個數; 錨點仍在而認不出墊片者(多於壓縮前)即無從核對, 同樣失敗
+    let pluginMin = {
+        name: 'wpt-build-check-min',
+        renderChunk(code, chunk, outputOptions) {
+            if (shimLost === null) {
+                return null
+            }
+            let r = null
+            try {
+                r = checkShims(code, chunk.fileName)
+            }
+            catch (err) {
+                this.error({ code: 'WPT_CHECK_PARSE', message: `[w-package-tools] can not analyze the minified output for the import.meta.url shim: ${err.message}` })
+            }
+            if (r.nLost > shimLost) {
+                this.error({ code: 'WPT_IMPORT_META_SHIM_UNKNOWN', message: `[w-package-tools] import.meta.url is used in format[${outputOptions.format}] but the minifier changed the shape of its shim, so it can not be checked` })
+            }
+            if (r.hits.length > 0) {
+                failShim(this, outputOptions.format, r.hits, 'the minifier rebinds it to a declaration of the same name:')
             }
             return null
         },
     }
 
-    return { onwarn, plugin }
+    return { onwarn, plugin, pluginMin }
 }
 
 

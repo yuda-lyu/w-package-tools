@@ -23,6 +23,7 @@
 | `rollupParfor` 之內附執行碼取自本套件之位置,合併層沿用 `external`、`globals`(晚於 1.1.46;外審 D4、D5,排程第 1561 項);`rollupWorker` 之合併層不以 `external` 之 RegExp 比對暫存檔(晚於 1.1.47;外審 F1) | `src/rollupParfor.mjs`、`src/rollupWorker.mjs`、`src/rollupCode.mjs`、`src/externalInterop.mjs` | R41 | `test/unit-parforBundle.test.mjs`(6)、`test/unit-workerExternal.test.mjs`(5) | 已套;專案路徑可含 `$` 與單引號 |
 | 每次呼叫新建 worker 之 nodejs 產物,失敗時等該 worker 結束才拒絕(晚於 1.1.46;外審 D6) | `src/rollupWorkerCore.mjs`(`bWaitEnd`) | R42 | `test/unit-workerEnd.test.mjs`(12) | 已套;只影響新產製之產物 |
 | 未給 `runin` 而產物實為 Node 端、依賴以瀏覽器版被打包時警告(晚於 1.1.46;排程第 1865 項) | `src/browserFiles.mjs`、`src/rollupFile.mjs` | R43 | `test/unit-browserFiles.test.mjs`(10,含 R30 注入範圍 2) | 已套;現有各套件之產物皆不觸發 |
+| 瀏覽器產物(`bNodePolyfill` 為 `true`)直接使用未匯入之 Node 全域者警告(晚於 1.1.48) | `src/buildCheck.mjs` | R44 | `test/unit-nodeGlobals.test.mjs`(11) | 已套;只警告,產物不變;未開 `bNodePolyfill` 者不查 |
 | worker 產物之監聽者拋錯不中斷其餘派發(晚於 1.1.41;排程第 1210 項) | `src/rollupWorkerCore.mjs`(`emitEv`)、`src/wpf_evEmit.umd.js` | R34 | `test/unit-workerListener.test.mjs`(15) | 已套;派發函數以文字內嵌,不受使用者之 `external` 影響;只影響新產製之產物,每個 worker 產物因內嵌而變大(量見 R34) |
 | 單一 html 檔:程式以明文內嵌(晚於 1.1.42;排程第 1666 項,Gitea #425) | `src/genInlineScript.mjs`、`src/splitInlineScripts.mjs`、`src/rollupVueToHtml.mjs`(`bInline`、`fpVue`) | R35 | `test/unit-inlineScript.test.mjs`(9)、`test/e2e-inlineHtml.test.mjs`(5) | 已套;`tar` 之檔名只去副檔名,含點、連字號、保留字者皆可(晚於 1.1.45) |
 | 產生說明文件之記憶體用量:jsdoc 外掛(晚於 1.1.42;排程第 1690 項) | `src/jsdocInlineTags.cjs`、`.jsdoc` | R36 | `test/unit-jsdocInlineTags.test.mjs`(2) | 已套;本套件之 `.jsdoc` 以 `src/` 之路徑載入 |
@@ -31,7 +32,7 @@
 | 產製 API 之錯誤回報(不吞錯、`WPT_` 碼 Error、暫存檔清理留痕) | `src/wptCommon.mjs` 及各 `rollup*.mjs` | R9、R19、R20 | `test/unit-buildError.test.mjs`、`unit-rejectShape.test.mjs`、`unit-tempCleanup.test.mjs` | 已套 |
 | rollupFile 回傳程式碼模式、路徑、targets | `src/rollupFile.mjs`、`src/rollupCode.mjs` | R14、R15 | `test/unit-rollupFileReturnCode.test.mjs`、`rollupCode.test.mjs` | 已套;`rollupCode.test.mjs` 之 gVue1、gAsync2 為語意斷言(pt395),gBase1、gBase2、gAsync1 仍逐字比對預期檔(現狀指紋,已知缺口) |
 | `opt.replace`(2026-12-02 pt808,排程第 808 項之前置):`rollupFile`、`rollupFiles`、`rollupCode` 之自訂替換表,經 `@rollup/plugin-replace`(`values` 選項)與內建 `process.env.NODE_ENV` 並存;給了而無效即 reject `WPT_INVALID_REPLACE`(固定訊息、不含值),先於建立 `fdTar`、清空 `fdTar`、寫暫存檔;未給時產物逐位元組不變 | `src/wptCommon.mjs`(`readOptReplace`)、`src/rollupFile.mjs`、`src/rollupFiles.mjs`、`src/rollupCode.mjs`、`src/rollupParfor.mjs`(明給 `replace: null`,不轉傳) | R27(含 R19 站點 30–32) | `test/unit-rollupReplace.test.mjs`(131) | 已套;讀取與一般物件判定用內附 wsemi 之 `getOptReader`、`isPlainObj`;`rollupWorker`、`rollupParfor`、`rollupVueToHtml` 不支援 |
-| 建置期檢查(引用、import.meta) | `src/buildCheck.mjs` | R16、R17 | `test/unit-buildCheck.test.mjs`(24) | 已套;語法樹之走訪適用 rollup 5 之延遲節點(晚於 1.1.47);R17② 依輸出之實際綁定,rollup 4 改名避讓之頂層 `__filename` 不擋、umd 頂層 `location` 與非模組作用域者仍擋(pt395 兩版對照 64×2 格一致) |
+| 建置期檢查(引用、import.meta) | `src/buildCheck.mjs` | R16、R17 | `test/unit-buildCheck.test.mjs`(24)、`test/unit-importMetaUrl.test.mjs`(27)、`test/e2e-importMetaUrl.test.mjs`(6) | 已套;`import.meta.url` 用本套件自給之墊片,於 Node 依 `__filename` 而與全域 `document`、`location` 無關(晚於 1.1.48);R17② 依輸出之實際綁定,壓縮前後各查一次;語法樹之走訪適用 rollup 5 之延遲節點 |
 | 入口匯出形狀檢查(2026-12-08 wp1018,排程第 1018 項):非 `es`、`system` 格式之入口同時有 default 與具名匯出即建置失敗 `WPT_MIXED_EXPORTS`;worker 之 inner 除外;無允許清單 | `src/buildCheck.mjs`(`genBuildCheck`) | R29 | `test/unit-mixedExports.test.mjs`(14) | 已套,未發布、未改版。上線後有自有套件之建置會失敗(入口混用),由主控派修(名單見該任務報告);**發布本版前須先處理那些套件,否則其連動建置中斷** |
 | babel 轉譯(Babel 8;不讀使用端 babel/browserslist 設定〔頂層 targets＋`browserslistConfigFile:false`〕、外掛以模組物件傳入、自帶外掛取代 `@rollup/plugin-babel`;2026-11-10 bb02) | `src/rollupFile.mjs`(`babelOpt`)、`src/rollupBabel.mjs`、`babel.config.js`(空,只供 eslint) | R25 | `test/unit-rollupBabel.test.mjs`(16) | 本套件側已完成;下游 wsemi、w-component-vue 副本驗證:dist JS 逐位元組相同、`.map` 之 `names`/`mappings` 改變、vue-cli 產物相同、lint 相同。**使用端 `babel.config.js` 之改法(無 vue-cli 者改空、有者刪 export-default-from 一列)由主控於連動時統一處理(未做)**;已知限制見帳本 R25(helper 之 `@babel/runtime` 自被轉譯檔位置解析、eslint-parser 7 跑在 core 8、Node 版本) |
 | 清空資料夾 | `src/cleanFolder.mjs`、`src/buildCheck.mjs`(`cleanFolderStrict`;目標種類以內附 wsemi 之 `fsGetEntryKind` 判) | R18 | `test/unit-cleanFolder.test.mjs`、`unit-wsemipContract.test.mjs`、`unit-wpfContract.test.mjs` | 已套;`genDocsDist` 清空目標亦經此;掛載點型目錄連結目標即拒(pt737),指向同一上層內他項者以上層列舉之 `Dirent` 補判(pt737b);工作目錄及其上層不論何種寫法皆拒(依 `dev`、`ino`;晚於 1.1.41);wsemi 1.9.128 之帶碼「狀態不合」已於 `src` 配合(`msgFsState`;晚於 1.1.42),**內附 bundle 尚為 1.9.123,換入前 `unit-cleanFolder` 有 2 案為紅**(期望為 1.9.128 之行為);殘留缺口見帳本 R18 已知限制 |
@@ -55,15 +56,21 @@
 - R5(`bResolveExtPath` 補全解析)、R6(`parseVueCode` 換行正規化)無專屬測試(規則帳本已列)。
 - 未修缺陷:`rollupFile` 未呼叫 `bundle.close()`(已知不修);其餘設計限制見規則帳本四之二。
 - 已知未處理(bb02,帳本 R25 已知限制⑥、⑨):自由全域 `regeneratorRuntime` 不再被改寫(Babel 8;現有 `dist` 沒有依賴者);helper 之 `@babel/runtime` 未錨定於本套件。兩項皆維持現狀,有實例再處理。
+- 整庫重建時(pu1974):使用 `import.meta.url` 之套件,其 `dist` 之墊片改變,行為只在「Node 有全域 `document` 或 `location`」時不同;沒有使用者不變。清單見該輪報告。
 - 整庫重建時(pt1932):多數套件之 `dist` 會改變(多一個別名,約 10 位元組;背景程式之 `js-base64` 升版者另約 230 位元組),重建後、提交前以產物檢查程式對新 `dist` 執行一次;w-maplibregl-vue 之建置腳本直接 `import` rollup,重建後另行實測;發布用之機器須為 Node.js 22.22.0 以上。
 - 日後注意:`src/externalInterop.mjs` 同步使用 rollup 之 `this.parse`,該函數日後若改為非同步,該處須等待其結果。
-- 待修(pt395 外審 terra F1、F3,帳本四之一;已排定與 `import.meta.url` 墊片之改寫同一輪):①terser 把預設參數內墊片之全域參照改綁到函數本體之同名 `var`(壓縮後才壞,檢查在壓縮前)——壓縮後再檢查一次;②墊片錨點過寬(使用者之 `.pathToFileURL(__filename)` 被當墊片)——錨點限墊片之形。自有套件原始碼曝險皆 0。
 - 已知未覆蓋:`genDocsDist` 之實際位置比對於 Windows 短檔名(8.3)別名(`path.relative` 不分大小寫,但不解 8.3);wsemi 之 `fsGetEntryKind`、`fsRealPath`、`fsTreeFolder` 於 POSIX 之行為只以對拍腳本之替身與讀碼確認,未於 POSIX 實跑。
 - 已知未覆蓋(pt1875):R14 暫存檔名過長之建置失敗只見於 POSIX(檔名以位元組限長),未於 POSIX 實跑;測試只驗檔名不超過 150 位元組.
 - 已知未覆蓋(pt737):掛載磁碟區之資料夾、網路磁碟、`subst` 磁碟之實際路徑未於實機驗證(帳本 R18 已知限制);新增之清空與分段判定測試只在 Windows 實跑,posix 未實跑。
 
 ## 最近一次驗證
 
+- 2026-12-30 pu1974(R17 改寫、R44 新增;排程第 1974、424 項):全套 `npm test`(`quiet-run --lock`)**1345 passing、1 pending、0 failing**(pending 為 `unit-pathInside` 之 posix 大小寫列;約 8 分),Node v26.15.1;本輪四個相關測試檔另連跑 5 次,每次 68 passing。未發布、未改版、未提交。
+  - 三種環境(Node 有無全域 `document`、無頭 Chromium)之 `import.meta.url` 皆為產物檔之網址;修前於 Node 有 `document` 之各案皆紅。
+  - 全庫 138 個套件以新版試建(唯讀,產物寫於暫存區):建置失敗 0;現有 `dist` 180 個檔以新檢查掃描,誤擋 0。
+  - 新舊版各建置全庫 138 個套件(169 份產物)比對:132 份逐位元組相同,37 份不同,皆含 `import.meta.url` 之墊片;產物以外部引用載入其他自有套件者,相依須先重建。
+  - mutcheck:抽樣 200／451 項,被殺 164、存活 36;補案 20 項重跑後全數被殺,等價 16 項
+  - eslint 0;readme-lint 通過;private-guard CLEAN(WARN-LOCAL 3 處在本輪未改之 `test/unit-tempCleanup.test.mjs`)。
 - 2026-12-30 pt1932(rollup 5.2.1、Babel 8.1.9;R16、R19、R21、R23、R30、R31、R41 補正;排程第 1065、1921、630、542 項):全套 `npm test`(`quiet-run --lock`)**1301 passing、1 pending、0 failing**(pending 為 `unit-pathInside` 之 posix 大小寫列),exit 0,9 分,Node v26.15.1。未發布、未改版、未提交。
   - 升版後未改碼之全套:6 紅,皆為語法樹走訪;新測試對改前原始碼各有紅案,逐項改回亦轉紅。
   - 三項建置檢查對同一組 560 格輸入,新舊判定相同。
