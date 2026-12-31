@@ -105,7 +105,7 @@
 
 (2026-12-22 新增,使用者裁示。)
 
-- **規則**:`parseVueCode` 只取 `tmp`、`data`、`mounted`、`computed`、`methods` 五段;`extractHtml` 只寫出 `opt.fpHtml` 一個檔。範例組件之 `data` 不放 `'actions'`,套件不設 `test-action/`。`tmp` 取最外層 `<template>` 區塊(內層可另有 `<template>`),以 `vue-eslint-parser` 取其範圍(`parser: false`,不解析 `<script>`),不以字樣比對:`<script>`、`<style>`、註解內之 `</template>` 字樣不影響;起始標籤須恰為 `<template>`(帶屬性、`<template >` 皆不收),沒有該區塊或沒有結尾標籤者拋 `WPT_NO_TEMPLATE`(晚於 1.1.46)。
+- **規則**:`parseVueCode` 取 `tmp`、`data`、`mounted`、`computed`、`methods` 五段與 `extra`(最外層宣告與其餘選項,R45;晚於 1.1.49),不取動作檔;`extractHtml` 只寫出 `opt.fpHtml` 一個檔。範例組件之 `data` 不放 `'actions'`,套件不設 `test-action/`。`tmp` 取最外層 `<template>` 區塊(內層可另有 `<template>`),以 `vue-eslint-parser` 取其範圍(`parser: false`,不解析 `<script>`,其語法不影響本條之判定;`<script>` 之解析另見 R45),不以字樣比對:`<script>`、`<style>`、註解內之 `</template>` 字樣不影響;起始標籤須恰為 `<template>`(帶屬性、`<template >` 皆不收),沒有該區塊或沒有結尾標籤者拋 `WPT_NO_TEMPLATE`(晚於 1.1.46)。
 - **理由**:`actions` 原為預先登載 e2e 動作供日後自動執行之用,從無程式讀取;e2e 現由各套件 `./test` 之 `e2e-*.test.mjs` 直接撰寫。
 - **站點**:`src/parseVueCode.mjs`、`src/extractHtml.mjs`(已套);使用端為 14 個 vue2 套件之 `toolg/gExtractHtml.mjs`(同批移除)。
 - **盤點指令**:見頂部表 R31。

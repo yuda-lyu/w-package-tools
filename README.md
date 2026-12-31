@@ -28,7 +28,7 @@ A tool for build packages.
 | --- | --- | --- |
 | addVersion | [fnPks] | 自動添加package.json內版本補丁號 |
 | cleanFolder | fd | 清空資料夾(不存在則建立)，給各專案之建置腳本使用 |
-| extractHtml | [opt], [opt.htmlLang], [opt.title], [opt.head], [opt.appTag], [opt.appClass], [opt.appStyle], [opt.appTmp], [opt.installVue], [opt.newVue], [opt.data], [opt.mounted], [opt.computed], [opt.methods], [opt.procHtml], [opt.fpHtml] | 產生瀏覽範例用的html檔 |
+| extractHtml | [opt], [opt.htmlLang], [opt.title], [opt.head], [opt.appTag], [opt.appClass], [opt.appStyle], [opt.appTmp], [opt.installVue], [opt.newVue], [opt.data], [opt.mounted], [opt.computed], [opt.methods], [opt.extra], [opt.globalNames], [opt.procHtml], [opt.fpHtml] | 產生瀏覽範例用的html檔 |
 | genDocsDist | [opt], [opt.fdDist], [opt.fdTar], [opt.bLog], [opt.debug] | 複製發布檔（dist）至docs，給各專案之建置腳本使用（取代各專案自寫之複製dist） |
 | genDocsExams | [opt], [opt.fdSrc], [opt.fdTar], [opt.files], [opt.fdDist], [opt.fdTarDist], [opt.fnPks], [opt.keepCdn], [opt.extsText], [opt.bInplace], [opt.bLog], [opt.debug] | 產製範例頁至docs，給各專案之建置腳本使用（取代各專案自寫之toolg/gDocsExams.mjs與gDocExams.mjs） |
 | genInlineScript | code | 產生以明文內嵌程式碼之script標籤字串，供製作可離線開啟之單一html檔 |
@@ -161,6 +161,36 @@ Add one line to `plugins` in `.jsdoc`:
 ```
 Measured with 560 links on a page of 3.6 million characters: 4.2 GB without the plugin, 0.8 GB with it.
 
+## Example pages from Vue components (`parseVueCode`, `extractHtml`)
+`parseVueCode` takes the text of a `.vue` file (Vue 2) and returns the parts that a single html page needs. `extractHtml` writes the page. Give `extra` of the first function to the second one as it is:
+```alias
+
+import fs from 'fs'
+import parseVueCode from 'w-package-tools/src/parseVueCode.mjs'
+import extractHtml from 'w-package-tools/src/extractHtml.mjs'
+
+let fn = 'AppDemo.vue'
+let { tmp, data, mounted, computed, methods, extra } = parseVueCode(fs.readFileSync(`./src/${fn}`, 'utf8'), fn)
+await extractHtml({
+    title: 'demo',
+    head: '<script src="https://cdn.jsdelivr.net/npm/lodash@4.17.21/lodash.min.js"></script>',
+    appTmp: tmp,
+    data,
+    mounted,
+    computed,
+    methods,
+    extra,
+    fpHtml: './test-html/demo.html',
+})
+
+```
+- `<template>` has no attributes, and the first two and the last two lines of the block (`<template>`, the root element) are left out: write each of them on its own line.
+- Options of the component that are put into the page: `data`, `mounted`, `computed`, `methods`, and through `extra` also `watch`, `props`, `created` and `beforeDestroy`. `components`, `name` and `template` are left out, because the page registers its components with `opt.installVue`. Any other option, and a spread (`...x`) or a computed key, throws `WPT_VUE_OPTION` with the names, whether `extra` is used or not.
+- Through `extra`, the declarations at the top level of `<script>` (`let`, `const`, `var`, `function`, `class`) are put into the page in the same order, inside one function in strict mode, as in the module. Other statements at the top level are only included when they use one of these declarations. `import` is not included: the page must load the same thing as a global, such as `lodash` as `_`. A statement that only uses an import, such as `dayjs.extend(x)`, or that only sets a property of `window`, is left out, so write it in `opt.installVue`. A name that the component gets only from such a `window.x = ...` is not reported.
+- Before it writes the file, `extractHtml` looks for names that the page uses but does not have, and rejects with `WPT_PAGE_UNDEFINED`. The message has the file name and the names (also in `err.names`). The page has: what browsers have; the files loaded by `<script src="...">`, where the global is the file name without the version, `.umd` and `.min` (`vue` is `Vue`, `lodash` is `_`); and what the inline scripts of the page declare or assign to `window`. List other names in `opt.globalNames`, such as `$` when the page loads `jquery.min.js`. Names guarded by `typeof` or `try` are not checked.
+- Without `extra`, `extractHtml` can not know which names are imports. It then compares with a list of browser names, and a very new browser API may have to be listed in `opt.globalNames`.
+- `<script setup>` is not supported.
+
 ## Folders that are emptied (`rollupFiles`, `rollupVueToHtml`)
 `rollupFiles` with `fdTar`, and `rollupVueToHtml` without `bInline: true`, delete everything in the output folder before they build. Keep your source files outside that folder:
 - A source file that is given to the function and is inside the output folder is refused with `WPT_CLEAN_FOLDER`, and nothing is deleted.
@@ -169,7 +199,17 @@ Measured with 560 links on a page of 3.6 million characters: 4.2 GB without the 
 ## Building a package for Node.js (`opt.runin`)
 `opt.runin` is `'browser'` when it is not given, and then a dependency that has a separate version for browsers is bundled in that version. A package that runs in Node.js should give `runin: 'nodejs'`. `rollupFile`, `rollupFiles` and `rollupCode` print one line starting with `warning:` after the build when `runin` is not given, the output imports built-in modules of Node.js, and it contains the browser version of a dependency; the line has the names of these dependencies. The output is not changed. Give `runin: 'browser'` when the package is only for browsers, and the line is not printed.
 
+`rollupFiles` with `runin: 'nodejs'` keeps the built-in modules of Node.js outside the product by itself, for every built-in module that the code imports (`fs`, `node:fs`, `fs/promises` and so on). You do not have to list them in `external` and `globals`. The name in `globals` is the name of the module without `node:`. What you list in `external` or `globals` is used first. `rollupFile` and `rollupCode` do not do this.
+
 ## Breaking changes
+
+### Example pages, and built-in modules of Node.js (versions later than 1.1.49)
+- `extractHtml` rejects with `WPT_PAGE_UNDEFINED` and writes no file when the page uses a name that it does not have. Before, the page was written and failed in the browser with `x is not defined`. Load the name in `opt.head`, bring the declarations of the component along with `opt.extra`, or list the name in `opt.globalNames` when the page does have it. It rejects with `WPT_PAGE_SYNTAX` when the script of the page can not be parsed.
+- `parseVueCode` throws `WPT_VUE_SCRIPT` when `<script>` can not be parsed. Before, the parts could be empty without a message. It throws `WPT_VUE_OPTION` when the component has an option that can not be put into the page. Before, the option was left out without a message.
+- `parseVueCode` has a second argument, the file name for the messages, and its result has a new key `extra`. Give `extra` to `extractHtml` to put the declarations of `<script>` and the options `watch`, `props`, `created` and `beforeDestroy` into the page.
+- `parseVueCode` finds `data`, `mounted`, `computed` and `methods` in every way of writing them. Before, it only knew `data: function() { ... }`, `mounted: function() { ... }`, `computed: { ... }` and `methods: { ... }` with an indent of 4 spaces; for the others, such as `data() { ... }`, an arrow function or another indent, the page got an empty option without a message. For the known ways, a page without `extra` is the same as before.
+- `rollupFiles` with `runin: 'nodejs'`: built-in modules of Node.js that are not listed in `external` are now handled like the listed ones. Before, rollup printed `No name was provided for external module` and guessed the names. The product changes when the package did not list all of them; when it did, the product is the same.
+- No longer installed with this package: `eslint-friendly-formatter` and `rollup-plugin-vue-template-compiler`. A package that uses one of them must declare it in its own `package.json`.
 
 ### `import.meta.url` in Node.js, and Node.js globals in browser products (versions later than 1.1.48)
 - `import.meta.url` in `umd` and `cjs` products: in Node.js the value now always comes from `__filename`, so it is the URL of the product file. Before, a `umd` product looked for a global `document` first. When Node.js had one (jsdom, server side rendering, a fake DOM), loading the product threw `ERR_INVALID_URL`, or `import.meta.url` was a wrong location such as `http://localhost/x.umd.js`. Rebuild a package to get this. A dependency that the product loads with `require` (listed in `external`) has its own copy of this code, so rebuild that dependency too. You do not have to change anything.

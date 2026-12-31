@@ -157,6 +157,7 @@ async function rollupFileAt(opt, internal = {}) {
 //  internal: 內部呼叫者之設定(不經公開opt), { workerInner: rollupWorkerCore之inner之runin('nodejs'或'browser'), 建置期另檢查inner不得使用import.meta.url、瀏覽器inner不得引用外部模組(帳本R16③、R17③),
 //    cwd: 公開入口進入時之工作目錄, 於公開入口進入後才(await之後)呼叫者須給, 未給為呼叫當下者; 相對路徑與package.json皆以此為準, 建置途中宿主改變工作目錄不影響(帳本R38),
 //    out: rollupFiles於清空前已算出之輸出檔名各段(getOutName之回傳, 帳本R40), bExternalBare: external只比對套件名稱而不比對檔案位置(rollupParfor與rollupWorker之合併層, 帳本R41),
+//    bNodeBuiltin: runin為nodejs時未明列之Node內建模組視同明列於external與globals(rollupFiles, 帳本R46),
 //    bRuninDefault: opt.runin為呼叫者所補之預設值而非使用者所給, name: 警告內之顯示名稱(未給為來源檔名; 皆供rollupCodeAt, 帳本R43) }
 async function rollupFileCore(opt = {}, internal = {}) {
     let cwd = internal.cwd ?? process.cwd()
@@ -442,7 +443,9 @@ async function rollupFileCore(opt = {}, internal = {}) {
     plugins.push(bc.plugin)
 
     //genExternalInterop, 外部套件之預設匯入取其default(帳本R32): 外掛把其預設匯入改為引用虛擬模組, 於該處取default; ei.external取代陣列供下方inputOptions
-    let ei = genExternalInterop({ external, format, bBare: internal.bExternalBare === true })
+    //  bNodeBuiltin: rollupFiles之Node端產物, 未明列之Node內建模組視同明列(帳本R46); iife產物不可能取得內建模組, 仍由genBuildCheck擋下(帳本R16)
+    let bNodeBuiltin = internal.bNodeBuiltin === true && runin === 'nodejs' && format !== 'iife'
+    let ei = genExternalInterop({ external, globals, format, bBare: internal.bExternalBare === true, bNodeBuiltin })
     plugins.push(ei.plugin)
 
     if (bMinify) {
@@ -482,7 +485,7 @@ async function rollupFileCore(opt = {}, internal = {}) {
     //outputOptions
     let outputOptions = {
         banner,
-        globals,
+        globals: ei.globals,
         format, //若format='umd', 則會被當成browser環境編譯, 偵測不支援套件而提示Creating a browser bundle that depends on Node.js built-in modules...
         name: nameDist,
         file: fpTar,

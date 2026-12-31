@@ -351,16 +351,17 @@ function parseScript(code, sourceType = 'script') {
 }
 
 function analyzeScope(ast, sourceType = 'script') {
-    //fallback: 遇eslint-scope不認得之新語法節點時逐鍵走訪, 不因分析器版本而使合法建置失敗
+    //fallback: 遇eslint-scope不認得之新語法節點(如static {})時逐鍵走訪, 不因分析器版本而使合法建置失敗; 略過回指上層之parent(vue-eslint-parser之節點有之, 走入即無窮遞迴)
     //ignoreEval: 本檢查為純語彙之同名綁定判定, 直接eval使作用域成為動態時仍須查到語彙宣告(否則漏擋)
-    return eslintScope.analyze(ast, { ecmaVersion: 2022, sourceType, fallback: 'iteration', ignoreEval: true })
+    return eslintScope.analyze(ast, { ecmaVersion: 2022, sourceType, fallback: (node) => Object.keys(node).filter((k) => k !== 'parent'), ignoreEval: true })
 }
 
 
 //guardedByTypeof, node是否位於以typeof <name>為條件之分支內(條件式之consequent/alternate、if之分支、&&或||之右運算元)
 //  bCrossFun: 是否跨函數邊界; 守衛分支內所建立之函數, 其守衛成立才存在
+//  name可含$(如jquery之$): 於正規式須跳脫, 且$不屬\w, 其後不能以\b判斷名稱已結束; 改用(?!\w)者, 對以\w結尾之名稱(Node全域)與\b同義
 function guardedByTypeof(name, node, parents, code, bCrossFun = false) {
-    let re = new RegExp(`typeof\\s+${name}\\b`)
+    let re = new RegExp(`typeof\\s+${name.replaceAll('$', '\\$&')}(?!\\w)`)
     let hasTypeof = (n) => n && re.test(code.slice(n.start, n.end))
     for (let i = parents.length - 1; i >= 0; i--) {
         let p = parents[i]
@@ -801,4 +802,4 @@ function cleanFolderStrict(w, fd, opt = {}) {
 }
 
 
-export { isNodeBuiltin, isListedExternal, findFreeRequires, genBuildCheck, cleanFolderStrict }
+export { nodeGlobals, isNodeBuiltin, isListedExternal, walkAst, parseScript, analyzeScope, findFreeRefs, findFreeRequires, genBuildCheck, cleanFolderStrict }

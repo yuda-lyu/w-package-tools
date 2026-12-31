@@ -1,6 +1,6 @@
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { isListedExternal } from './buildCheck.mjs'
+import { isListedExternal, isNodeBuiltin } from './buildCheck.mjs'
 
 
 //外部套件之預設匯入於umd、cjs、amd、iife產物之取值(帳本R32), 內部用(非公開API), 由rollupFileCore取用, 為全部產出路徑之單一定義處
@@ -100,16 +100,25 @@ function isPathRef(id) {
 }
 
 
-//genExternalInterop, 回傳{ plugin, external }: plugin須列於轉譯類外掛之後, external取代原陣列供rollup之inputOptions.external
-//  cfg: { external(呼叫端明列之external陣列), format(產出格式), bBare(為true時只比對套件名稱, 檔案位置一律不視為外部, 帳本R41) }
+//genExternalInterop, 回傳{ plugin, external, globals }: plugin須列於轉譯類外掛之後, external取代原陣列供rollup之inputOptions.external, globals供outputOptions.globals
+//  cfg: { external(呼叫端明列之external陣列), globals(呼叫端明列之globals物件), format(產出格式), bBare(為true時只比對套件名稱, 檔案位置一律不視為外部, 帳本R41), bNodeBuiltin(為true時未明列之Node內建模組亦視同明列, 帳本R46) }
 function genExternalInterop(cfg) {
     let bPassthru = ['es', 'esm', 'module', 'system', 'systemjs'].includes(cfg.format) //此類格式保留匯入敘述, 由使用端之模組系統取預設匯出
     let bByResolved = !cfg.bBare && cfg.external.some((e) => e instanceof RegExp || path.isAbsolute(String(e))) //只有正規式與絕對路徑可能比中解析後之位置
     let refs = new Map() //虛擬模組之識別字對其首個引用處{ source, importer, name, attributes }
     let resolved = new Map() //虛擬模組之識別字對外部模組之解析結果
 
+    //isAutoBuiltin, 是否為自動列為外部之Node內建模組: 呼叫端已明列於external者一律照其設定
+    let isAutoBuiltin = (id) => cfg.bNodeBuiltin === true && isNodeBuiltin(id) && !isListedExternal(id, cfg.external)
+
+    //globals, 呼叫端明列者優先, 其餘自動者為去除node:之模組名稱(fs/promises為其本身, 同各套件手列之慣例; rollup以字串取鍵); 此名稱只用於umd產物以<script>載入時, Node端以require取得
+    let globals = cfg.globals
+    if (cfg.bNodeBuiltin === true) {
+        globals = (id) => cfg.globals[id] ?? (isAutoBuiltin(id) ? id.replace(/^node:/, '') : undefined)
+    }
+
     //external, 同原陣列之比對, 惟以函數給予時rollup不拿\0起首之虛擬識別字來比對: 未錨定之正規式(如/ext/)原會比中本檔與commonjs外掛之虛擬模組(如\0ext?commonjs-external), 產物即引用不存在之模組
-    let external = (id) => !isOwnRuntime(id) && !(cfg.bBare && isPathRef(id)) && isListedExternal(id, cfg.external)
+    let external = (id) => !isOwnRuntime(id) && !(cfg.bBare && isPathRef(id)) && (isListedExternal(id, cfg.external) || isAutoBuiltin(id))
 
     //getExternalKey, 引用若為外部模組回傳其識別鍵, 否則回傳null
     async function getExternalKey(ctx, source, importer) {
@@ -130,7 +139,7 @@ function genExternalInterop(cfg) {
         transform: {
             order: 'post',
             async handler(code, id) {
-                if (bPassthru || cfg.external.length === 0 || id.startsWith('\0') || !/\bfrom\b/.test(code)) {
+                if (bPassthru || (cfg.external.length === 0 && !cfg.bNodeBuiltin) || id.startsWith('\0') || !/\bfrom\b/.test(code)) {
                     return null
                 }
 
@@ -224,7 +233,7 @@ export var externalDefault = /*#__PURE__*/getExternalDefault(${name});
         },
     }
 
-    return { plugin, external }
+    return { plugin, external, globals }
 }
 
 

@@ -39,8 +39,10 @@ describe('parseVueCode: 取最外層之<template>(規則帳本R31)', function() 
         assert.deepEqual(tmpOf(`<script>\nlet s = '<template><b></b></template>'\nexport default {}\n</script>\n${h.slice(0, i)}`), ['<a></a>'])
     })
 
-    it('程式區塊語法不完整者仍取得到範圍', function() {
-        assert.deepEqual(tmpOf(sfc(['<a></a>'], '    ((((')), ['<a></a>'])
+    it('程式區塊語法不完整者: 不影響<template>之判定(沒有完整之<template>者仍以其為由拋錯), 而以程式區塊無法解析為由拋錯(帳本R45)', function() {
+        let h = sfc(['<a></a>'], '    ((((')
+        assert.throws(() => tmpOf(h), { code: 'WPT_VUE_SCRIPT' })
+        assert.throws(() => tmpOf(h.replace('</template>', '')), { code: 'WPT_NO_TEMPLATE' })
     })
 
     it('起始標籤不恰為<template>(帶屬性、內含空白、大寫): 拋錯, 訊息指明須恰為<template>', function() {

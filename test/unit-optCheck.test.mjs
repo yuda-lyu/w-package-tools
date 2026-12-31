@@ -722,8 +722,8 @@ describe('鍵值為null取預設(規則帳本R33)', function() {
         fs.rmSync(fdTmp, { recursive: true, force: true })
     })
 
-    it('extractHtml: 14個鍵逐一給null、undefined, 與未給之檔案相同; 全給null亦同; 不含字串null', async function() {
-        let keys = ['htmlLang', 'title', 'head', 'appTag', 'appClass', 'appStyle', 'appTmp', 'installVue', 'newVue', 'data', 'mounted', 'computed', 'methods', 'procHtml']
+    it('extractHtml: 16個鍵逐一給null、undefined, 與未給之檔案相同; 全給null亦同; 不含字串null', async function() {
+        let keys = ['htmlLang', 'title', 'head', 'appTag', 'appClass', 'appStyle', 'appTmp', 'installVue', 'newVue', 'data', 'mounted', 'computed', 'methods', 'extra', 'globalNames', 'procHtml']
         let html = async (o) => {
             let fp = path.resolve(newOut(), 'a.html')
             await extractHtml({ ...o, fpHtml: fp })
@@ -738,7 +738,7 @@ describe('鍵值為null取預設(規則帳本R33)', function() {
         }
         assert.strict.deepStrictEqual(await html(Object.fromEntries(keys.map((k) => [k, null]))), want)
         //各預設值(JSDoc所載): 逐鍵明給者與未給者相同
-        let dflts = { htmlLang: 'zh-tw', title: '', head: '', appTag: 'div', appClass: '', appStyle: '', appTmp: '', installVue: '', newVue: '', data: 'function(){return {}}', mounted: 'function(){}', computed: '{}', methods: '{}', procHtml: null }
+        let dflts = { htmlLang: 'zh-tw', title: '', head: '', appTag: 'div', appClass: '', appStyle: '', appTmp: '', installVue: '', newVue: '', data: 'function(){return {}}', mounted: 'function(){}', computed: '{}', methods: '{}', extra: null, globalNames: [], procHtml: null }
         assert.strict.deepStrictEqual(Object.keys(dflts), keys)
         assert.strict.deepStrictEqual(await html(dflts), want)
         //fpHtml未給或為null: 不寫檔

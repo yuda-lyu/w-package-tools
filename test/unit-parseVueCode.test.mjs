@@ -62,9 +62,9 @@ describe('parseVueCode與extractHtml(規則帳本R6、R31)', function() {
         fs.rmSync(fdTmp, { recursive: true, force: true })
     })
 
-    it('回傳tmp、data、mounted、computed、methods五鍵, 各段求值後行為同原始碼', function() {
+    it('回傳tmp、data、mounted、computed、methods、extra六鍵, 各段求值後行為同原始碼', function() {
         let r = parseVueCode(genSfc())
-        assert.strict.deepStrictEqual(Object.keys(r).sort(), ['computed', 'data', 'methods', 'mounted', 'tmp'])
+        assert.strict.deepStrictEqual(Object.keys(r).sort(), ['computed', 'data', 'extra', 'methods', 'mounted', 'tmp'])
         let vo = ev(r.data)()
         assert.strict.deepStrictEqual(vo, { n: 1 })
         ev(r.mounted).call(vo)
