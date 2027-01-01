@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#addVersion">addVersion</a></li><li><a href="global.html#cleanFolder">cleanFolder</a></li><li><a href="global.html#extractHtml">extractHtml</a></li><li><a href="global.html#genDocsDist">genDocsDist</a></li><li><a href="global.html#genDocsExams">genDocsExams</a></li><li><a href="global.html#genInlineScript">genInlineScript</a></li><li><a href="global.html#getPks">getPks</a></li><li><a href="global.html#getReadme">getReadme</a></li><li><a href="global.html#lodashPatch">lodashPatch</a></li><li><a href="global.html#modifyReadme">modifyReadme</a></li><li><a href="global.html#parfor">parfor</a></li><li><a href="global.html#rollupBabel">rollupBabel</a></li><li><a href="global.html#rollupCode">rollupCode</a></li><li><a href="global.html#rollupFile">rollupFile</a></li><li><a href="global.html#rollupFiles">rollupFiles</a></li><li><a href="global.html#rollupNodePolyfills">rollupNodePolyfills</a></li><li><a href="global.html#rollupParfor">rollupParfor</a></li><li><a href="global.html#rollupVue">rollupVue</a></li><li><a href="global.html#rollupVueToHtml">rollupVueToHtml</a></li><li><a href="global.html#rollupWorker">rollupWorker</a></li><li><a href="global.html#rollupWorkerCore">rollupWorkerCore</a></li><li><a href="global.html#setPks">setPks</a></li><li><a href="global.html#splitInlineScripts">splitInlineScripts</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#addVersion">addVersion</a></li><li><a href="global.html#cleanFolder">cleanFolder</a></li><li><a href="global.html#extractHtml">extractHtml</a></li><li><a href="global.html#genDocsDist">genDocsDist</a></li><li><a href="global.html#genDocsExams">genDocsExams</a></li><li><a href="global.html#genInlineScript">genInlineScript</a></li><li><a href="global.html#getPks">getPks</a></li><li><a href="global.html#getReadme">getReadme</a></li><li><a href="global.html#installNetGuard">installNetGuard</a></li><li><a href="global.html#lodashPatch">lodashPatch</a></li><li><a href="global.html#modifyReadme">modifyReadme</a></li><li><a href="global.html#parfor">parfor</a></li><li><a href="global.html#rollupBabel">rollupBabel</a></li><li><a href="global.html#rollupCode">rollupCode</a></li><li><a href="global.html#rollupFile">rollupFile</a></li><li><a href="global.html#rollupFiles">rollupFiles</a></li><li><a href="global.html#rollupNodePolyfills">rollupNodePolyfills</a></li><li><a href="global.html#rollupParfor">rollupParfor</a></li><li><a href="global.html#rollupVue">rollupVue</a></li><li><a href="global.html#rollupVueToHtml">rollupVueToHtml</a></li><li><a href="global.html#rollupWorker">rollupWorker</a></li><li><a href="global.html#rollupWorkerCore">rollupWorkerCore</a></li><li><a href="global.html#scanLogArgs">scanLogArgs</a></li><li><a href="global.html#setPks">setPks</a></li><li><a href="global.html#splitInlineScripts">splitInlineScripts</a></li></ul>
     
 </nav>
 
@@ -2940,6 +2940,314 @@ rewrites為改寫之網址陣列[{ file, from, to }]、keeps為依keepCdn保留�
 
     
 
+    <h4 class="name" id="installNetGuard"><span class="type-signature"></span>installNetGuard<span class="signature">(opt<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>測試用：攔截本行程之對外連線、UDP傳送與網域查詢，記錄並使其以網路錯誤結束，本機之連線照常</p>
+<p>涵蓋net、tls、http、https、http2、fetch、WebSocket、dgram、dns與dns.promises(含Resolver)。只在呼叫之行程(與執行緒)生效，不及於子行程與worker_threads；安裝前已建立之連線不受影響，故應於載入受測程式之前安裝</p>
+<p>放行：迴環位址(127.<em>、::1、::ffff:127.</em>)、0.0.0.0、::、本機網卡位址、localhost與本機名稱(不分大小寫)、具名管道、DNS伺服器全在本機之解析。以主機之文字判定，不看名稱查得之位址</p>
+<p>攔下者非同步失敗，不同步拋錯：連線與UDP為ENETUNREACH，網域查詢為ENOTFOUND(fetch為TypeError，其cause為該錯誤)；錯誤訊息為固定文字，主機與埠附於錯誤之address、port或hostname</p>
+<p>可重複安裝：全部守門皆放行才送出，記入最後安裝而不放行者；以任一次序還原，全部還原後即回到安裝前之函數</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="installNetGuard.mjs.html">installNetGuard.mjs</a>, <a href="installNetGuard.mjs.html#line300">line 300</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-examples">Example</h5>
+    
+    <pre class="prettyprint"><code>import installNetGuard from 'w-package-tools/src/installNetGuard.mjs'
+
+let guard = installNetGuard()
+
+await fetch('https://example.com/').catch((err) => console.log(err.cause.code))
+// => ENETUNREACH
+
+console.log(guard.take())
+// => [ { kind: 'tcp', host: 'example.com', port: 443 } ]
+
+guard.assertNone()
+guard.restore()</code></pre>
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+        <th>Default</th>
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>opt</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>{}</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入設定物件，給了而非一般物件即拋錯，預設{}</p>
+                <h6>Properties</h6>
+                
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+        <th>Default</th>
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>allow</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">function</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>null</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入放行函數allow(host, port)，只有回傳true才放行，拋錯或回傳其他值(含Promise)皆不放行；port為數字，網域查詢時為null(已放行之連線，其名稱查詢不另問)；給了而非函數即拋錯且不安裝，預設null</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>onBlock</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">function</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>null</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入每攔下一次即呼叫之函數onBlock(kind, host, port)，拋錯不影響原呼叫；給了而非函數即拋錯且不安裝，預設null</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+            </td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳守門物件{ blocked, take, assertNone, restore }：blocked為紀錄陣列，每筆為{ kind, host, port }，kind為'tcp'、'udp'、'dns'；take()回傳並清空目前紀錄；assertNone()於有紀錄時拋錯並列出主機與埠(code為'WPT_NET_BLOCKED')，不清空紀錄；restore()還原，重複呼叫無作用</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Object</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="lodashPatch"><span class="type-signature"></span>lodashPatch<span class="signature">()</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
@@ -3777,7 +4085,7 @@ worker 只得送出第 2、3 條之訊息,每個 job 一則:非物件,或 k 不�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="rollupBabel.mjs.html">rollupBabel.mjs</a>, <a href="rollupBabel.mjs.html#line27">line 27</a>
+        <a href="rollupBabel.mjs.html">rollupBabel.mjs</a>, <a href="rollupBabel.mjs.html#line20">line 20</a>
     </li></ul></dd>
     
 
@@ -10363,6 +10671,205 @@ fdTar內原有之檔會先全部刪除：各檔直接或間接匯入之檔不得
 
     
 
+    <h4 class="name" id="scanLogArgs"><span class="type-signature"></span>scanLogArgs<span class="signature">(root, rel)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>測試用：掃描資料夾內全部.mjs之伺服器日誌呼叫，找出直接寫入錯誤原文、個資或憑證原值之引數，供各專案之守門測試斷言</p>
+<p>站點：srLog.level(...)（level為fatal、error、warn、info、debug、trace、log）、srLog<a href="...">...</a>與logError(...)，以名稱認定</p>
+<p>引數內之下列各項為違規：getErrorMessage(...)之呼叫、讀取.message、名為email、name、password、token之變數或屬性、名為e、err、error或err起首（如errX、err_1）之變數；物件之鍵名與條件運算式之條件不算</p>
+<p>摘要類函數（SUMMARY_CALLS）之引數不檢查，清理類函數（SANITIZE_CALLS）之引數照常檢查；只認名稱而不追蹤變數來源</p>
+<p>同檔另匯出：scanCode(code)掃描一份原始碼，回傳{ sites, findings }；siteKeys(code)列出各站點之鍵名；findEscapes(code)列出以別名等方式使掃描看不到之處；parse(code)解析原始碼，回傳{ ast, sourceCode, visitorKeys }；listMjs(root, rel)列出全部.mjs；以及SUMMARY_CALLS與SANITIZE_CALLS兩份名稱陣列</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="scanLogArgs.mjs.html">scanLogArgs.mjs</a>, <a href="scanLogArgs.mjs.html#line235">line 235</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-examples">Example</h5>
+    
+    <pre class="prettyprint"><code>import scanLogArgs, { scanCode } from 'w-package-tools/src/scanLogArgs.mjs'
+
+console.log(scanCode(`srLog.error({ event: 'save', msg: err.message })`))
+// => { sites: 1, findings: [ { line: 1, kind: '.message', text: 'err.message' } ] }
+
+let { files } = scanLogArgs('./', 'server')
+for (let [file, { findings }] of files) {
+    console.log(file, findings)
+}</code></pre>
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>root</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入專案根目錄字串</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>rel</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入欲掃描之資料夾字串，相對於root，以/分隔，例如'server'</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳物件{ files }，files為Map，鍵為相對於root之檔案路徑，值為{ sites, findings }：sites為站點數，findings為違規陣列，每筆為{ line, kind, text }；資料夾不存在或檔案語法錯誤時拋錯</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Object</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="setPks"><span class="type-signature"></span>setPks<span class="signature">(pks, fn<span class="signature-attributes">opt</span>)</span><span class="type-signature"></span></h4>
 
     
@@ -10758,7 +11265,7 @@ fdTar內原有之檔會先全部刪除：各檔直接或間接匯入之檔不得
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Jan 01 2027 06:29:32 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Jan 01 2027 22:07:36 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

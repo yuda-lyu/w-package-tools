@@ -1,3 +1,4 @@
+import _ from 'lodash-es'
 import { loadPartialConfigAsync, transformAsync, DEFAULT_EXTENSIONS } from '@babel/core'
 
 
@@ -10,14 +11,6 @@ import { loadPartialConfigAsync, transformAsync, DEFAULT_EXTENSIONS } from '@bab
 //不做其preflight檢查(其檢查ES模組語法被保留、helpers模式與外掛相符): 呼叫端固定設定(preset-env未設modules、caller宣告supportsStaticESM、掛plugin-transform-runtime)下兩者恆成立, 且有測試鎖定ES模組語法保留(帳本R25)
 
 
-let regExpCharactersRegExp = /[\\^$.*+?()[\]{}|]/g
-
-
-function escapeRegExpCharacters(str) {
-    return str.replace(regExpCharactersRegExp, '\\$&')
-}
-
-
 /**
  * 以babel轉譯模組之rollup外掛
  *
@@ -27,7 +20,7 @@ function escapeRegExpCharacters(str) {
 function rollupBabel(babelOptions = {}) {
 
     //extensionRegExp, 同@rollup/plugin-babel 6.1.0, 以@babel/core之DEFAULT_EXTENSIONS(.js .jsx .es6 .es .mjs .cjs)結尾才處理
-    let extensionRegExp = new RegExp(`(${DEFAULT_EXTENSIONS.map(escapeRegExpCharacters).join('|')})$`)
+    let extensionRegExp = new RegExp(`(${DEFAULT_EXTENSIONS.map((v) => _.escapeRegExp(v)).join('|')})$`)
 
     //filter, 同@rollup/plugin-babel 6.1.0(未給include/exclude時之@rollup/pluginutils createFilter): 非字串或含\0之id不處理, 去query後之bareId須符合副檔名
     let filter = (id) => {

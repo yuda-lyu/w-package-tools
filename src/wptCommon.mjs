@@ -29,7 +29,7 @@ function rejectWpt(code, msg, fields = {}) {
 
 
 //rmTempFile, 刪除暫存檔(帳本R20), 回傳Promise, resolve布林值: 已刪除(或本即不存在)為true, 仍失敗為false
-//  不存在不算失敗; EBUSY、EPERM(Windows下防毒掃描等暫時占用)短重試(opt.retries預設3次, opt.delay預設100ms, 非同步不阻塞事件迴圈);
+//  不存在不算失敗; EBUSY、EPERM、EACCES(Windows下防毒掃描等暫時占用)短重試(opt.retries預設3次, opt.delay預設100ms, 非同步不阻塞事件迴圈);
 //  仍失敗只印一行警告(含code與絕對路徑), 不印Error物件(其堆疊框會被下游偵測工具判為建置失敗, 而此時建置實際已成功), 亦不拋錯(不使成功之建置失敗、不覆蓋建置之原始錯誤)
 //  路徑於進入時即固定為絕對路徑: 重試等待期間宿主若process.chdir(), 相對路徑會改指他處而刪錯檔或靜默略過
 //  刻意自寫(不用wsemi之fsDeleteFile): 其錯誤只留code而無syscall, 且無「非同步重試、失敗只警告」之組合, 改用後仍須保留本函數之全部流程
@@ -44,7 +44,7 @@ async function rmTempFile(fp, opt = {}) {
         }
         catch (err) {
             let code = err && err.code
-            if ((code === 'EBUSY' || code === 'EPERM') && i < retries) {
+            if ((code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') && i < retries) {
                 await new Promise((resolve) => setTimeout(resolve, delay))
                 continue
             }

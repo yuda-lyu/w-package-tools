@@ -46,6 +46,8 @@
 | 範例頁只寫 html、不帶動作檔(2026-12-22 移除 `actions`) | `src/parseVueCode.mjs`、`src/extractHtml.mjs` | R6、R31 | `test/unit-parseVueCode.test.mjs`(4) | 已套 |
 | 範例頁自成一體(晚於 1.1.49):元件之最外層宣告與 `watch`、`props`、`created`、`beforeDestroy` 經 `extra` 帶入頁面;不能帶入之選項、頁面沒有之名稱於產製時拋錯 | `src/parseVueCode.mjs`、`src/extractHtml.mjs`、`src/pageNames.mjs` | R45 | `test/unit-vuePageNames.test.mjs`(36) | 本套件側已套;14 個元件套件之 `toolg/gExtractHtml.mjs` 須轉交 `extra` 才帶入宣告與選項 |
 | `rollupFiles` 於 `runin` 為 `'nodejs'` 時自動列入 Node 內建模組(晚於 1.1.49) | `src/externalInterop.mjs`、`src/rollupFile.mjs`、`src/rollupFiles.mjs` | R46 | `test/unit-nodeBuiltin.test.mjs`(9) | 已套;`rollupFile`、`rollupCode` 直呼者不套 |
+| 測試用:攔截本行程之對外連線、UDP 傳送與網域查詢(晚於 1.1.50) | `src/installNetGuard.mjs` | R47 | `test/unit-installNetGuard.test.mjs`(102)、`test/tools/netGuardChild.mjs` | 已套;各套件以 `w-package-tools/src/installNetGuard.mjs` 單獨匯入;只及於呼叫之行程與執行緒 |
+| 測試用:掃描伺服器日誌呼叫之引數(晚於 1.1.50) | `src/scanLogArgs.mjs` | R48 | `test/unit-scanLogArgs.test.mjs`(38) | 已套;例外名單、站點數由使用端之測試自持 |
 | 小工具:`getPks`、`setPks`、`addVersion`、`getFiles`、`getReadme`、`extractHtml`、`rollupVueToHtml`、`rollupFiles`、`parseVueCode` | `src/*.mjs` | R5、R6(補全解析、換行正規化)等 | `rollupFiles`、`rollupVueToHtml` 見 R39 之列;`getReadme` 之切列見 `unit-inputBeforeWrite`;R6 見 `unit-parseVueCode`;R5 **無專屬測試** | 可用;R5 測試為已知缺口 |
 
 ## 已知缺口與待辦
@@ -54,6 +56,7 @@
 - 已知界限:`rollupFiles` 不檢查入口所匯入之檔是否位於輸出夾內(README 與 JSDoc 寫明不得如此放置;R39)。
 - 待主控(pt1494、pt1494b):①各自有套件重建後,以預設匯入引用外部套件之 umd、cjs 產物會多出互通輔助函數,worker 產物每份多約 24 KB(R34;2026-12-27 換入 wsemi 1.9.128 之前為 57 KB)。
 - 已知缺口:worker 原始碼為 CommonJS 時,產物內之識別字取自隨機暫存檔名(`src/rollupWorkerCore.mjs` 之暫存輸入檔),每次重建皆不同,無法逐位元組重現;R30 之可重現只涵蓋 Vue 產物。
+- 待辦(R40):`rollupFiles` 判斷輸出檔名是否只差大小寫時用 `toLowerCase`,不含 Windows 視為同名而 JavaScript 小寫化後不同之字元(如 `Σ` 與詞尾之 `ς`),此時後寫者覆蓋前者而不報錯。改用 wsemi 之 `foldFileName` 即可,但內附之 `src/wsemip.umd.js` 尚未匯出該函數,須先由 wsemi 加入匯出並換入新版(已列入 wsemi 之後續版本)。
 - 已知多餘:`rollupWorker` 之合併層暫存檔(`temp-<亂數>-mg.js`)只寫入與刪除,沒有讀者;不影響產物。要刪時同改 `test/unit-tempCleanup.test.mjs` 所列之暫存檔。
 - R5(`bResolveExtPath` 補全解析)無專屬測試(規則帳本已列)。
 - 待使用端處理(R45):以晚於 1.1.49 之版本產頁時,w-geo-vue(1 個元件、2 頁)、w-maplibregl-vue(6 頁)、w-threejs-vue(1 頁)之範例頁會被拒,皆為頁面確實缺少之名稱;轉交 `extra` 後 w-maplibregl-vue 之 2 頁可用,其餘 7 頁另須由該套件於頁面提供所匯入之名稱。
@@ -69,6 +72,12 @@
 
 ## 最近一次驗證
 
+- 2027-01-01 ng2155(R47、R48 新增,R20、R40 補正):全套 `npm test`(`quiet-run --lock`)**1531 passing、1 pending、0 failing**(pending 為 `unit-pathInside` 之 posix 大小寫列;約 11 分),Windows、Node v26.15.1。Linux(Node 24 之容器,無網路)另跑 `unit-installNetGuard` 102、`unit-scanLogArgs` 38,全過;macOS 未驗。
+  - `installNetGuard`:另以三個套件之複本換用試跑,相關測試檔之通過數與換用前相同(389、147、639)。底層皆為替身或本機位址,沒有對外連線。
+  - `scanLogArgs`:與使用端現用之版本對拍 681 個檔與 18,060 個合成片段,逐筆相同;三個套件之日誌守門測試換用後全過。
+  - `rmTempFile`:526 格新舊對拍,只有 `EACCES` 之 11 格不同。
+  - mutcheck(全數變異):`installNetGuard` 501／505,`scanLogArgs` 289／289,`rmTempFile` 改動行 13／15,`rollupBabel` 改動行 6／6;未被殺之 6 項為等價 3、懸置而偵測得到 1、縮小測試範圍重跑後被殺 2。
+  - eslint 0;readme-lint 通過;private-guard CLEAN。
 - 2027-01-01 pk2104(R45、R46 新增,R19、R31 補正,移除 2 個未用之相依):全套 `npm test`(`quiet-run --lock`)**1390 passing、1 pending、0 failing**(pending 為 `unit-pathInside` 之 posix 大小寫列;約 10 分),Node v26.15.1。未發布、未改版、未提交。
   - 範例頁對拍:14 個元件套件、543 個元件、2,065 頁。呼叫端不改者 2,056 頁逐位元組相同,9 頁因用到頁面沒有之名稱被拒;轉交 `extra` 者 1,710 頁相同,348 頁只多出 `watch`、`beforeDestroy`、最外層宣告,7 頁被拒。
   - 編譯閘:以新舊版各建置 wsemi(32 檔)與 14 個元件套件,除 `app.html` 之建置時間戳外逐位元組相同;w-maplibregl-vue 之示範 app 於 1 GB 內建不出(新舊皆然),未比對。

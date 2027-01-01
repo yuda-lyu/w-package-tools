@@ -228,7 +228,7 @@ let rollup = async (o) => {
         })
     }
 
-    it('靜態守門: src與建置腳本無以字串reject或throw之處; Promise.reject僅存於wptCommon與parfor模板; rejectWpt/wptError之碼一律為WPT_字面值', function() {
+    it('靜態守門: src與建置腳本無以字串reject或throw之處; Promise.reject僅存於wptCommon、parfor模板與installNetGuard; rejectWpt/wptError之碼一律為WPT_字面值', function() {
         let fps = []
         for (let fn of fs.readdirSync('./src')) {
             if (fn.endsWith('.mjs')) {
@@ -271,7 +271,7 @@ let rollup = async (o) => {
             })
         }
         assert.strict.deepStrictEqual(bad, [], '仍有字串reject或throw')
-        assert.strict.deepStrictEqual(withReject.sort(), ['rollupParfor.mjs', 'wptCommon.mjs'])
+        assert.strict.deepStrictEqual(withReject.sort(), ['installNetGuard.mjs', 'rollupParfor.mjs', 'wptCommon.mjs']) //installNetGuard之一處為使網域查詢失敗之網路錯誤(帶Node之ENOTFOUND), 非本套件自己之錯誤
         assert.strict.deepStrictEqual(nLit, nCall, 'rejectWpt/wptError之第一引數須為WPT_字面值')
         assert.strict.ok(nCall >= 27, `呼叫數異常: ${nCall}`)
     })

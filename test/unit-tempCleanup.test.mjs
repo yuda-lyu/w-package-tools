@@ -8,7 +8,7 @@ import { rmTempFile } from '../src/wptCommon.mjs'
 
 
 //規格(規則帳本R20): 暫存檔(./temp-<id>-*)清理失敗(建置已成功)時, 只留一行含code與絕對路徑之警告, 不印Error物件(其堆疊框會被w-pksupdate R15判為建置失敗),
-//不拋錯, 不覆蓋建置之原始錯誤; EBUSY、EPERM短重試後成功者不留警告
+//不拋錯, 不覆蓋建置之原始錯誤; EBUSY、EPERM、EACCES短重試後成功者不留警告
 
 
 let fdTmp = path.resolve('./test/_tmp/tempCleanup')
@@ -37,10 +37,10 @@ let withRmFault = async (mode, fn, n = 2) => {
             }
             count[ap] = (count[ap] || 0) + 1
             if (mode === 'always' || count[ap] <= n) {
-                let e = new Error('EPERM, Permission denied: \\\\?\\C:\\opensrc\\¶}·½-JS-001\\temp \'\\\\?\\C:\\opensrc\\\uFFFD}\uFFFD\uFFFD-JS-001\\temp\'')
+                let e = new Error('EPERM, Permission denied: \\\\?\\C:\\demo\\¶}·½-app\\temp \'\\\\?\\C:\\demo\\\uFFFD}\uFFFD\uFFFD-app\\temp\'')
                 e.code = mode === 'always' ? 'EPERM' : 'EBUSY'
                 e.syscall = 'rm'
-                e.path = '\\\\?\\C:\\opensrc\\\uFFFD}\uFFFD\uFFFD-JS-001\\temp'
+                e.path = '\\\\?\\C:\\demo\\\uFFFD}\uFFFD\uFFFD-app\\temp'
                 throw e
             }
         }
@@ -193,8 +193,10 @@ describe('暫存檔清理失敗之留痕(規則帳本R20)', function() {
         })
     }
 
-    //rmTempFile之重試語意(帳本R20 ②): EBUSY、EPERM重試3次(共4次嘗試)、間隔100ms、非同步不阻塞事件迴圈; 其餘錯誤碼不重試; 路徑於進入時固定為絕對路徑
+    //rmTempFile之重試語意(帳本R20 ②): EBUSY、EPERM、EACCES重試3次(共4次嘗試)、間隔100ms、非同步不阻塞事件迴圈; 其餘錯誤碼不重試; 路徑於進入時固定為絕對路徑
     describe('rmTempFile之重試與路徑語意', function() {
+
+        this.timeout(10000) //各案皆在1秒內; 重試不止者於此時限轉紅
 
         let fdRm = path.resolve(fdTmp, 'rm')
 
@@ -204,7 +206,7 @@ describe('暫存檔清理失敗之留痕(規則帳本R20)', function() {
         })
 
         let mkFsErr = (code) => {
-            let e = new Error(`${code}, simulated: \\\\?\\C:\\opensrc\\¶}·½-JS-001\\temp`)
+            let e = new Error(`${code}, simulated: \\\\?\\C:\\demo\\¶}·½-app\\temp`)
             e.code = code
             e.syscall = 'rm'
             return e
@@ -262,8 +264,18 @@ describe('暫存檔清理失敗之留痕(規則帳本R20)', function() {
             assert.strict.deepStrictEqual(fs.existsSync(fp), false)
         })
 
+        it('EACCES(檔案正被他程式以不共用刪除之方式開著)亦重試: 前2次EACCES後成功 → 共3次嘗試, 無警告', async function() {
+            let fp = path.resolve(fdRm, 'temp-b2.js')
+            fs.writeFileSync(fp, 'x')
+            let r = await withScript(fp, ['EACCES', 'EACCES'], () => rmTempFile(fp, { delay: 5 }))
+            assert.strict.deepStrictEqual(r.v, true)
+            assert.strict.deepStrictEqual(r.times.length, 3)
+            assert.strict.deepStrictEqual(r.logs, [])
+            assert.strict.deepStrictEqual(fs.existsSync(fp), false)
+        })
+
         it('暫時性錯誤持續 → 恰4次嘗試(1+重試3次)後回傳false並留恰一行警告', async function() {
-            for (let code of ['EBUSY', 'EPERM']) {
+            for (let code of ['EBUSY', 'EPERM', 'EACCES']) {
                 let fp = path.resolve(fdRm, `temp-c-${code}.js`)
                 fs.writeFileSync(fp, 'x')
                 let r = await withScript(fp, [code, code, code, code, code, code], () => rmTempFile(fp, { delay: 5 }))
@@ -274,8 +286,8 @@ describe('暫存檔清理失敗之留痕(規則帳本R20)', function() {
             }
         })
 
-        it('其他錯誤碼(EIO、EACCES)不重試: 1次嘗試即留一行警告', async function() {
-            for (let code of ['EIO', 'EACCES']) {
+        it('其他錯誤碼(EIO、ENOTDIR)不重試: 1次嘗試即留一行警告', async function() {
+            for (let code of ['EIO', 'ENOTDIR']) {
                 let fp = path.resolve(fdRm, `temp-d-${code}.js`)
                 fs.writeFileSync(fp, 'x')
                 let r = await withScript(fp, [code, code, code, code], () => rmTempFile(fp, { delay: 5 }))

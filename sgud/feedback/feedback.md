@@ -55,3 +55,8 @@
 | 2027-01-01 | 自有套件 | 17 個套件之 `package.json` | #47 仍宣告 `eslint-friendly-formatter` 而沒有任何設定檔或程式使用。提案:各套件下次更新相依時移除 | 同上之掃描 |
 | 2027-01-01 | 全域技能 | role-coder-for-validate(references/對拍工具.md) | #48 以他套件之建置腳本對拍時,1 GB 之記憶體限制使帶 source map 之大型建置中止(新舊版皆然),而落在上限附近者可能一版成、一版敗,看似差異。提案:加一句——建置腳本非零離開者先查是否為記憶體不足,是則新舊兩版同樣關閉 source map 另建一次以比對程式碼,不把一成一敗當成差異 | 任務 pk2104:3 個套件於 900 MB 上限中止,其中 1 個套件只有舊版中止 |
 | 2027-01-01 | 處置 | – | 承接 #44、#45:採納,由主控於各元件套件下次發布前改 `toolg/gExtractHtml.mjs` 並修正該 9 頁.承接 #46:不採納,自有套件帶入之第三方套件一律免宣告,`cheerio` 續留於本套件之 `dependencies`.承接 #47:採納,各套件下次更新相依時移除.承接 #48:採納,已寫入 role-coder-for-validate 之 `references/對拍工具.md` | 主控 |
+| 2027-01-01 | 自有套件 | wsemi、w-package-tools | #49 `rollupFiles` 判斷輸出檔名是否只差大小寫時應改用 wsemi 之 `foldFileName`,而內附之 `src/wsemip.umd.js` 未匯出該函數。提案:wsemi 於產製該檔之入口加入 `foldFileName`,換入新版後 `src/rollupFiles.mjs` 之 `.toLowerCase()` 改為 `w.foldFileName(檔名)` | 帳本 R40 已知限制;實際建置確認 |
+| 2027-01-01 | 自有套件 | 測試內自備攔截對外連線工具之 22 個套件 | #50 晚於 1.1.50 之 `installNetGuard` 可取代各套件自寫者。提案:各套件下次改動測試時換用,並改三處——①紀錄由主機字串改為 `{ kind, host, port }`;②原為同步拋錯或自訂錯誤碼者,改判 `ENETUNREACH`(連線、UDP)與 `ENOTFOUND`(網域查詢),皆非同步;③原另擋某些本機埠者,該部分由套件自留 | 帳本 R47;以 w-dwload-reel、w-dwdata-source、w-comor-hapi 之複本換用試跑 |
+| 2027-01-01 | 自有套件 | w-web-api、w-web-perm、w-web-sso | #51 三者逐字相同之 `test/tools/srLogArgsScan.mjs` 已收為 `src/scanLogArgs.mjs`(晚於 1.1.50)。提案:刪去各自之檔,改匯入 `w-package-tools/src/scanLogArgs.mjs`:`scanDir` 改用預設匯出;`SAFE_CALLS` 沒有匯出,比對它與 `[...SUMMARY_CALLS, ...SANITIZE_CALLS]` 相等之斷言刪去;其餘名稱不變 | 帳本 R48;681 個檔與 18,060 個合成片段新舊結果逐筆相同 |
+| 2027-01-01 | 自有套件(處置) | wsemi、w-package-tools | 承接 #49:採納,wsemi 之後續版本增匯出,換入後改寫 `rollupFiles` 之同名判定 | ─ |
+| 2027-01-01 | 自有套件(處置) | 自備攔截工具之各套件 | 承接 #50、#51:採納,各套件於下次改動測試時換用 | ─ |

@@ -19,6 +19,7 @@
 | `rulebook_error.md` | 錯誤一律往外拋、`WPT_` 碼 | R9、R19 |
 | `rulebook_docs.md` | genDocsExams、genDocsDist、gh-pages、modifyReadme 與 API 標記區、動作檔 | R21、R23、R24、R22、R28、R31 |
 | `rulebook_page.md` | 由元件產製之範例頁:最外層宣告、元件選項、頁面沒有之名稱 | R45 |
+| `rulebook_tool.md` | 供各套件測試使用之工具:攔截對外連線、掃描伺服器日誌之引數 | R47、R48 |
 | `rulebook_test.md` | 測試須有哪些、e2e 落地映射 | 〈三、測試須有哪些〉、〈服務與 port〉、〈契約映射〉、〈案例〉、〈已知缺口〉 |
 | `rulebook_breaking.md` | 破壞性變更紀錄 | 〈五、破壞性變更紀錄〉 |
 
@@ -50,6 +51,8 @@
 | 程式碼內嵌於 html 之 script 標籤(R35) | `src/genInlineScript.mjs`、`src/splitInlineScripts.mjs` | 公開;他處不得自行拼 `<script>` 加程式碼,不得以 `data:` 網址內嵌 |
 | 產生說明文件之記憶體用量(R36) | `src/jsdocInlineTags.cjs` | 公開,供各套件之 `.jsdoc` 載入;各套件不得自備同類外掛(wsemi 於 1.9.128 之 `toolg/jsdocInlineTags.cjs` 為先行版,其下一版改用本檔並刪除) |
 | 被打包之 lodash-es 與原始碼形式同一行為(R37) | `src/lodashPatch.mjs` 之 `lodashPatch` | 內部用,不入 jsdoc;由 `rollupFileCore` 掛於 commonjs 外掛之前;各套件不得於自己之建置腳本另改 lodash |
+| 測試期間攔截對外之連線、UDP 傳送與網域查詢(R47) | `src/installNetGuard.mjs` | 公開;只匯入 Node 內建模組,供各套件測試單獨匯入;不得改為匯入本套件其餘檔案 |
+| 伺服器日誌呼叫之引數掃描(R48) | `src/scanLogArgs.mjs` | 公開;只匯入 Node 內建模組與 `eslint`;使用端之例外名單與站點數不收入 |
 | worker 產物發送事件(R34) | `wrapWorker` 之 `emitEv` | outer 不直接 `ev.emit(…)` |
 | worker 致命失敗之處置(標記死亡、整批 reject、emit error) | `wrapWorker` 之 `emitFatal` | 新增致命路徑一律經此 |
 | pending 之登記與 settle | `wrapWorker` 之 `pendings`(以呼叫 id 為鍵):正常 settle 在 `recvMessage` 之 return,異常清理在 `rejectPendings` | emitError、terminate、messageerror 皆經 rejectPendings;不經對外之 ev |

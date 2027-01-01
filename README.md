@@ -17,6 +17,7 @@ A tool for build packages.
 - 適用:以 rollup 把函數庫打包為 `dist/`(`rollupFile`、`rollupFiles`)或轉譯程式碼字串(`rollupCode`),把函數打成 worker(`rollupWorker`、`rollupParfor`),`.vue` 打包為可瀏覽之 html 與 js(`rollupVueToHtml`),或打包為可離線開啟之單一 html(`opt.bInline`、`genInlineScript`)
 - 適用:以 `modifyReadme` 依 JSDoc 自動產生 README 之 API 一覽(`.vue` 元件取 `@vue-prop`、`@vue-event`),並把自有套件之 CDN 網址改指 gh-pages、更新版號
 - 適用:發布腳本之例行步驟:升版號(`addVersion`)、清空資料夾(`cleanFolder`)、把 `dist/` 與範例頁複製到 `docs/`(`genDocsDist`、`genDocsExams`)
+- 適用:測試時攔截並記錄對外之網路連線(`installNetGuard`),或檢查伺服器日誌之呼叫有無直接寫入錯誤原文與個資(`scanLogArgs`)
 - 不適用:e2e 測試與標準圖比對之工具,請用 w-package-tools-e2e
 - 不適用:網頁應用之開發伺服器與熱更新
 - 不適用:把套件發布到 npm 倉庫(發布方面只提供版號、檔案處理與 gh-pages 部署)
@@ -34,6 +35,7 @@ A tool for build packages.
 | genInlineScript | code | 產生以明文內嵌程式碼之script標籤字串，供製作可離線開啟之單一html檔 |
 | getPks | [fn] | 取得package.json資料物件 |
 | getReadme | [fn] | 讀取readme資料物件 |
+| installNetGuard | [opt], [opt.allow], [opt.onBlock] | 測試用：攔截本行程之對外連線、UDP傳送與網域查詢，記錄並使其以網路錯誤結束，本機之連線照常 |
 | lodashPatch |  | 產生rollup外掛，使被打包之lodash-es與其原始碼形式(ES模組)同一行為(帳本R37)，內部共用不對外 |
 | modifyReadme | [fnRM], [fnPks] | 更新readme內cdn連結、版號與API標記區 |
 | parfor | fpWorker, jobs, [opt], [opt.takeLimit], [opt.initData], [opt.cb], [opt.returnResult] | 輕量持久 worker pool 平行執行器,用原生 worker_threads 把 CPU 密集計算分散到多核心,免任何編譯步驟 |
@@ -47,6 +49,7 @@ A tool for build packages.
 | rollupVueToHtml | [src], [tar], [opt], [opt.htmlLang], [opt.title], [opt.head], [opt.newVue], [opt.globals], [opt.external], [opt.bInline], [opt.fpVue] | 使用rollup轉譯Vue檔案並產生瀏覽用的html檔 |
 | rollupWorker | opt, opt.name, [opt.type], opt.funNames, [opt.evNames], opt.fpSrc, opt.fpTar, [opt.nameDistType], [opt.hookNameDist], [opt.formatOut], [opt.targets], [opt.runin], [opt.bNodePolyfill], [opt.execFunctionByInstance], [opt.execObjectFunsByInstance], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.bLog] | 使用rollup轉譯檔案，並封裝至前端web worker與後端worker內 |
 | rollupWorkerCore | opt, opt.name, [opt.type], [opt.execFunctionByInstance], [opt.execObjectFunsByInstance], [opt.funNames], [opt.evNames], opt.fpSrc, [opt.bReturnCode], opt.fpTar, [opt.nameDistType], [opt.hookNameDist], [opt.formatOut], [opt.targets], [opt.runin], [opt.bNodePolyfill], [opt.bMinify], [opt.keepFnames], [opt.mangleReserved], [opt.mainFields], [opt.globals], [opt.external], [opt.bLog] | 使用rollup轉譯檔案，並封裝至前端web worker內或後端nodejs worker內 |
+| scanLogArgs | root, rel | 測試用：掃描資料夾內全部.mjs之伺服器日誌呼叫，找出直接寫入錯誤原文、個資或憑證原值之引數，供各專案之守門測試斷言 |
 | setPks | pks, [fn] | 儲存資料至package.json |
 | splitInlineScripts | html | 將單一html檔分為內嵌之各支程式碼與其餘之網頁骨架，供產製後分開檢查 |
 
@@ -201,7 +204,59 @@ await extractHtml({
 
 `rollupFiles` with `runin: 'nodejs'` keeps the built-in modules of Node.js outside the product by itself, for every built-in module that the code imports (`fs`, `node:fs`, `fs/promises` and so on). You do not have to list them in `external` and `globals`. The name in `globals` is the name of the module without `node:`. What you list in `external` or `globals` is used first. `rollupFile` and `rollupCode` do not do this.
 
+## Keeping tests off the network (`installNetGuard`)
+`installNetGuard` stops a test from reaching other machines, and keeps a list of what it tried to reach. Connections to this machine work as usual. It is one file that only uses built-in modules of Node.js, so import it by its path; nothing else of this package is loaded:
+```alias
+
+import installNetGuard from 'w-package-tools/src/installNetGuard.mjs'
+
+let guard
+before(() => {
+    guard = installNetGuard()
+})
+afterEach(() => {
+    let blocked = guard.take() //returns the list and empties it
+    assert.deepStrictEqual(blocked, []) //or [{ kind: 'tcp', host: 'example.com', port: 443 }]
+})
+after(() => {
+    guard.restore()
+})
+
+```
+- Install it before you load the code under test. Connections that are already open are not affected.
+- It works in one process and one thread only. Child processes and `worker_threads` are not covered: install it there as well, for example with `node --import` and a file of your own that calls `installNetGuard()` (loading the file of this package alone installs nothing).
+- Blocked: `net`, `tls`, `http`, `https`, `http2`, `fetch`, `WebSocket`, `dgram`, and the `lookup`, `lookupService`, `resolve*` and `reverse` functions of `dns`, `dns.promises` and their `Resolver`.
+- Let through: loopback addresses (`127.*`, `::1`, `::ffff:127.*`), `0.0.0.0`, `::`, the addresses and the name of this machine, `localhost`, named pipes, and name queries when every DNS server is on this machine. Only the text of the host is checked, not the address that the name has.
+- A blocked call never throws at once. It fails later, like a real network error: connections and UDP with `ENETUNREACH`, name queries with `ENOTFOUND`. For `fetch`, the error is in `err.cause`.
+- `guard.blocked` is the live list of `{ kind, host, port }`. `kind` is `'tcp'`, `'udp'` or `'dns'`; `port` is `null` for a name query. `guard.assertNone()` throws when the list is not empty. The message has every host and port, and the list is kept.
+- `opt.allow(host, port)` lets a call through only when it returns `true` itself. Any other value, a promise or an error means no. `opt.onBlock(kind, host, port)` is called for every blocked call. An error in one of them does not reach the code under test.
+- `opt.allow` or `opt.onBlock` that is given and is not a function throws `WPT_INVALID_OPT`, and nothing is installed.
+- You can install it more than once. A call goes out only when every guard lets it through, and it is listed by the last guard that does not. After all of them are restored, in any order, the functions are the original ones again.
+
+## Checking what a server writes to its log (`scanLogArgs`)
+`scanLogArgs` reads the `.mjs` files of a folder and lists the calls of `srLog.info(...)` (and the other levels), `srLog[...](...)` and `logError(...)` that write the text of an error, or an email, a name, a password or a token as it is. Use it in a test. It is also one file, which only loads `eslint`:
+```alias
+
+import scanLogArgs, { scanCode, findEscapes } from 'w-package-tools/src/scanLogArgs.mjs'
+
+console.log(scanCode(`srLog.error({ event: 'save', msg: err.message })`))
+// => { sites: 1, findings: [ { line: 1, kind: '.message', text: 'err.message' } ] }
+
+let { files } = scanLogArgs('./', 'server')
+for (let [file, { sites, findings }] of files) {
+    assert.deepStrictEqual(findings, [], file)
+}
+
+```
+- It goes by names only and does not follow variables: in `let m = err.message; srLog.info({ m })` nothing is found. `findEscapes(code)` lists where `srLog` gets another name or is passed on as a function, and `siteKeys(code)` lists the keys that every call writes, so that a test can check them too.
+- The arguments of the functions in `SUMMARY_CALLS` (such as `getDiagBriefErr` and `maskDiagToken`) are not checked, because their result does not contain the value. The arguments of those in `SANITIZE_CALLS` (such as `logText`) are checked.
+- A file that can not be parsed throws `WPT_PARSE_FAILED`.
+- Other exports of the file: `parse(code)` returns `{ ast, sourceCode, visitorKeys }` for a check of your own, and `listMjs(root, rel)` returns the paths of the files.
+
 ## Breaking changes
+
+### Removing temporary files (versions later than 1.1.50)
+- `rollupCode`, `rollupWorker` and `rollupParfor` also try again (3 times, 0.1 seconds apart) when a temporary file can not be removed because of `EACCES`, as they do for `EBUSY` and `EPERM`. Before, the file was left behind at once with a warning.
 
 ### Example pages, and built-in modules of Node.js (versions later than 1.1.49)
 - `extractHtml` rejects with `WPT_PAGE_UNDEFINED` and writes no file when the page uses a name that it does not have. Before, the page was written and failed in the browser with `x is not defined`. Load the name in `opt.head`, bring the declarations of the component along with `opt.extra`, or list the name in `opt.globalNames` when the page does have it. It rejects with `WPT_PAGE_SYNTAX` when the script of the page can not be parsed.

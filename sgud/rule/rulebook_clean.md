@@ -23,13 +23,13 @@
 
 - **規則**:
   ①產製 API 之暫存檔(`./temp-<id>-*`:rollupCode 之輸入檔;rollupWorker 之 `-nw`、`-ww`、`-mg`;rollupParfor 之 `-parforCore-src`、`-parforCore-tar.wk.umd`、`-parfor-src`)清理只經 `src/wptCommon.mjs` 之 `rmTempFile(fp)`(單一擁有者),置於各 API 之 `finally`(R9 ②;rollupCode 原用 `unlinkSync`,2026-10-17 起齊為 `rmSync force`)。
-  ②`fs.rmSync(abs, { force: true })`(不存在不算失敗);**路徑於進入時即固定為 `path.resolve(fp)`**(各 API 自 1.1.45 之後於進入時即以當時之工作目錄組成絕對路徑〔R38〕;重試等待期間宿主若 `process.chdir()`,相對路徑會改指他處而刪錯檔或靜默略過,外審 sol1 實測);EBUSY、EPERM(Windows 下防毒掃描或索引服務暫時占用)重試 3 次(共 4 次嘗試)、間隔 100ms(非同步,不阻塞事件迴圈);其他錯誤碼(EIO、EACCES…)不重試。
+  ②`fs.rmSync(abs, { force: true })`(不存在不算失敗);**路徑於進入時即固定為 `path.resolve(fp)`**(各 API 自 1.1.45 之後於進入時即以當時之工作目錄組成絕對路徑〔R38〕;重試等待期間宿主若 `process.chdir()`,相對路徑會改指他處而刪錯檔或靜默略過,外審 sol1 實測);EBUSY、EPERM、EACCES(Windows 下防毒掃描或索引服務暫時占用;EACCES 於 2027-01-01 ng2155 加入)重試 3 次(共 4 次嘗試)、間隔 100ms(非同步,不阻塞事件迴圈);其他錯誤碼(EIO、ENOTDIR…)不重試。
   ③重試後仍失敗只 `console.log` **一行**警告:`warning: temp file[<絕對路徑>] was not removed: code[<code>] syscall[<syscall>]; the build result is not affected, please remove it manually`(`code` 缺則用 `name`;無 `syscall` 則省略該段;絕對路徑為 `path.resolve(fp)`,不引用 Node 的 `message`,見 R19 ④);**不得 `console.log(err)` 印出 Error 物件**——其堆疊框會被 w-pksupdate 之 R15(`detectPrintedFailure`)判為建置失敗,而此時建置實際已成功;**不拋錯**——不使成功之建置失敗,亦不覆蓋建置之原始錯誤(失敗時 reject 的仍是建置之真因)。
   ④警告行不含堆疊框行(`^\s+at .+:\d+:\d+`)、不含 R19 各訊息之字樣(`can not clean folder[`、`invalid opt.` 等)、不含 `RollupError`、不含 w-pksupdate `FATAL_WORDS` 之字樣(`rm指令失敗` 等中文固定字樣);核對作法:以 w-pksupdate 當版 `src/ectScripts.mjs` 之 `detectPrintedFailure(out, err)` 餵入警告行輸出須回傳 `null`、餵入修前 `console.log(err)` 之輸出須回傳堆疊判定(2026-10-17 實測見報告;唯讀參考,不入本 repo 測試以免耦合他 repo)。
 - **已知限制**:警告行含**外來文字**——絕對路徑(cwd、檔名)與 rollupCode 之 `name`(暫存檔名含 name)由使用端決定;若其本身含 w-pksupdate 固定字串(如 `name: 'invalid opt.good'`、cwd 含 `rm指令失敗`),警告行會被該字串清單命中而誤判(外審 sol1 實測);「完整原樣路徑」與「整行絕無任意固定子字串」無法僅靠模板文字同時保證,須由下游偵測端處理(不處理:現實上屬病態命名)。
 - **理由**:原 `console.log(err)` 於清理失敗(建置已成功)時印出整個 Error 物件(含堆疊框),被 w-pksupdate 之 R15 誤判為建置失敗而中止排程;但吞掉清理錯誤又使殘留檔無從察覺,故留一行含 `code` 與絕對路徑之警告。
 - **站點全集與判準**:rollupCode(1 檔)、rollupWorker(3 檔)、rollupParfor(3 檔)之 `finally` 共 3 處呼叫點,已全套;rollupFile 恆不寫暫存檔(R14),rollupFiles/rollupVueToHtml/extractHtml 無暫存檔,不適用。
-- **測試**:`test/unit-tempCleanup.test.mjs`(三個 API × 清理持續失敗/暫時失敗後成功/建置失敗兼清理失敗;注入 `fs.rmSync` 於暫存檔路徑拋 EPERM 並帶亂碼訊息,斷言:建置成功時仍 resolve 且產物存在、恰一行警告/檔、含絕對路徑與 code、不含亂碼訊息、無堆疊框、console 引數皆為字串;建置失敗時 reject 的是建置真因)；`rmTempFile` 之重試語意 7 條(第 4 次才成功、EPERM 亦重試、持續失敗恰 4 次、其他碼不重試、預設間隔 ≥90ms、等待期間事件迴圈可跑計時器、重試期間 `chdir` 不刪他處同名檔)。
+- **測試**:`test/unit-tempCleanup.test.mjs`(三個 API × 清理持續失敗/暫時失敗後成功/建置失敗兼清理失敗;注入 `fs.rmSync` 於暫存檔路徑拋 EPERM 並帶亂碼訊息,斷言:建置成功時仍 resolve 且產物存在、恰一行警告/檔、含絕對路徑與 code、不含亂碼訊息、無堆疊框、console 引數皆為字串;建置失敗時 reject 的是建置真因)；`rmTempFile` 之重試語意 8 條(第 4 次才成功、EPERM 與 EACCES 亦重試、持續失敗恰 4 次、其他碼不重試、預設間隔 ≥90ms、等待期間事件迴圈可跑計時器、重試期間 `chdir` 不刪他處同名檔)。
 
 ### R26 路徑是否在基準夾內以分段判定,不以字串前綴判定
 
@@ -88,4 +88,5 @@
   3. 交給單檔建置之 `opt` 不含 `fns`(每檔各複製一次即隨入口數平方成長).
 - **不適用**:`rollupFile` 單檔(覆寫既有檔為正常用法);未給 `fdTar` 者(各自回傳程式碼);`rollupVueToHtml` 只有一個入口.
 - **理由**:原由後寫者覆蓋先寫者而整批仍成功,少一個輸出檔而沒有訊息;不分大小寫,因兩檔名只差大小寫時在 Windows 為同一檔,而在他平台為兩檔.
+- **已知限制**(2027-01-01 ng2155 實測):不分大小寫以 `toLowerCase` 判定,不含 Windows 視為同名而 JavaScript 小寫化後不同之字元(如 `Σ` 與詞尾之 `ς`).應改用 wsemi 之 `foldFileName`(摺疊規則同 Windows),不自寫對照表;內附之 `src/wsemip.umd.js` 匯出該函數後再改.
 - **測試**:`test/unit-outputNames.test.mjs`、`test/unit-rejectShape.test.mjs` 站點 54.
