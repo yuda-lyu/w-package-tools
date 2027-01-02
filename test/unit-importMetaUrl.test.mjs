@@ -49,6 +49,15 @@ for (let name of names) {
     fx[`bind_${name}.mjs`] = `function g(${name}) { return import.meta.url + typeof ${name} }\nexport default function where() { return g(1) }\n`
 }
 
+//bare_<名稱>, 只取用import.meta本身而未取url, 該函數以參數宣告墊片所引用之名稱; 其餘為不以參數宣告者
+for (let name of names) {
+    fx[`bare_${name}.mjs`] = `function g(${name}) { return typeof import.meta + typeof ${name} }\nexport default function where() { return g(1) }\n`
+}
+fx['bareOk.mjs'] = `export default function where() { if (import.meta) { return typeof import.meta } return '' }\n`
+fx['bareLet.mjs'] = `export default function where() { let r = typeof import.meta; let __filename = [r]; return r + __filename.length }\n`
+fx['bareDrop.mjs'] = `export default function where(u = import.meta ? 'm' : 'n') { var __filename = Math.random() > 2 ? 'a' : 'b'; return u + '|' + __filename + __filename.length }\n`
+fx['bareMin.mjs'] = `export default function where(u = typeof import.meta) { var __filename = Math.random() > 2 ? 'a' : 'b'; return u + '|' + __filename + __filename.length }\n`
+
 //quiet: 建置期間之console輸出不印
 let quiet = async (fn) => {
     let ori = { log: console.log, warn: console.warn, error: console.error }
@@ -347,6 +356,67 @@ describe('墊片被同名宣告綁走即建置失敗, 壓縮前後皆核對(規�
         })
     }
 
+    for (let [k, rs] of Object.entries(refs)) {
+        it(`${k}: 只取用import.meta本身(typeof import.meta)而未取url者亦產生墊片, 同名者同樣reject; 未引用者與rollup避讓者照常且值正確`, async function() {
+            let [runin, format] = k.split('_')
+            for (let name of names) {
+                let id = `bare_${k}_${name}`
+                let r = await build(`bare_${name}`, { runin, format, id }).then((fp) => ({ fp }), (e) => ({ e }))
+                if (rs.includes(name)) {
+                    assert.equal(codeOf(r.e), 'WPT_IMPORT_META_SHIM', id)
+                    assert.ok(msgOf(r.e).includes(`the bundle declares ${name}(Parameter`), msgOf(r.e))
+                    assert.equal(fs.existsSync(`${fdTmp}/out/${id}/${id}.${format}.js`), false, id)
+                }
+                else {
+                    assert.equal(load(r.fp, {}), 'objectnumber', id)
+                }
+            }
+        })
+    }
+
+    it('只取用import.meta本身: 函數內另以let宣告__filename者reject; 沒有同名宣告者壓縮與否皆照常', async function() {
+        for (let format of ['umd', 'cjs']) {
+            for (let bMinify of [false, true]) {
+                await assert.rejects(build('bareLet', { format, bMinify }), (e) => codeOf(e) === 'WPT_IMPORT_META_SHIM' && msgOf(e).includes('__filename(Variable'))
+                assert.equal(load(await build('bareOk', { format, bMinify, id: `bareOk_${format}_${bMinify}` }), {}), 'object')
+            }
+        }
+    })
+
+    it('只取用import.meta本身: 壓縮後同樣再核對一次, 墊片被改綁或認不出者reject', async function() {
+        for (let format of ['umd', 'cjs']) {
+            let r = await gen({ c: 'bareMin', format })
+            assert.equal(codeOf(r.e), '', msgOf(r.e))
+            let r2 = await gen({ c: 'bareMin', format, after: (code) => code.replace('pathToFileURL(__filename)', 'pathToFileURL(u1)') })
+            assert.equal(codeOf(r2.e), 'WPT_IMPORT_META_SHIM', msgOf(r2.e))
+            let r3 = await gen({ c: 'bareMin', format, after: (code) => code.replace('.pathToFileURL(', '.toUrl(') })
+            assert.equal(codeOf(r3.e), 'WPT_IMPORT_META_SHIM_UNKNOWN', msgOf(r3.e))
+        }
+    })
+
+    it('只取用import.meta本身而墊片之值不被使用(如作為條件)者: 壓縮器只留有副作用之部分, 仍認得出墊片, 被壓縮器改綁即reject', async function() {
+        for (let runin of ['browser', 'nodejs']) {
+            for (let format of ['umd', 'cjs']) {
+                let k = `${runin}_${format}`
+                assert.equal(load(await build('bareOk', { runin, format, bMinify: true, id: `bareOk_${k}` }), {}), 'object', k)
+                assert.equal(load(await build('bareDrop', { runin, format, id: `bareDrop_${k}` }), {}), 'm|b1', k)
+                await assert.rejects(build('bareDrop', { runin, format, bMinify: true, id: `bareDropMin_${k}` }), (e) => codeOf(e) === 'WPT_IMPORT_META_SHIM' && msgOf(e).includes('the minifier rebinds it to a declaration of the same name'), k)
+            }
+        }
+    })
+
+    it('沒有產生墊片者不解析產物: 未使用import.meta, 與格式不是umd、cjs者', async function() {
+        let bad = (code) => `${code}\nlet = ;\n`
+        //用到import.meta而沒有墊片者: 格式為iife、amd, 與umd、cjs內只取用有守衛之其他屬性
+        fs.writeFileSync(`${fdSrc}/metaEnv.mjs`, 'export default function f() { return typeof import.meta.env }\n', 'utf8')
+        for (let [c, format] of [['plain', 'umd'], ['plain', 'cjs'], ['one', 'es'], ['bareOk', 'es'], ['one', 'system'], ['one', 'iife'], ['one', 'amd'], ['metaEnv', 'umd'], ['metaEnv', 'cjs']]) {
+            let r = await gen({ c, format, before: bad })
+            assert.equal(codeOf(r.e), '', `${c} ${format}: ${msgOf(r.e)}`)
+            assert.ok(r.code.includes('let = ;'), '前提: 產物確為無法解析')
+        }
+        assert.equal(codeOf((await gen({ c: 'bareOk', before: bad })).e), 'WPT_CHECK_PARSE', '對照: 有墊片者')
+    })
+
     it('cjs: 檔案最外層之宣告與墊片所引用之名稱同名者亦reject(沒有包裝函數)', async function() {
         for (let [runin, name] of [['browser', 'encodeURI'], ['nodejs', 'require']]) {
             let r = await gen({ c: 'one', runin, format: 'cjs', before: (code) => `var ${name} = 1;\n${code}` })
@@ -493,6 +563,13 @@ describe('墊片被同名宣告綁走即建置失敗, 壓縮前後皆核對(規�
         fs.writeFileSync(`${fdSrc}/ownAnchor.mjs`, `export default function where() { return [import.meta.url, () => new URL('ownAnchor.js', document.baseURI).href, (base) => new URL('ownAnchor.js', base).href] }\n`, 'utf8')
         for (let runin of ['browser', 'nodejs']) {
             let r = await gen({ c: 'ownAnchor', runin, after: (code) => code.replace('return [', 'return  [') })
+            assert.equal(codeOf(r.e), '', msgOf(r.e))
+        }
+        //同形之式位於使用者之條件運算式內, 另一分支為其自己之replace呼叫(沒有引數、字串、其他正則): 不是墊片, 亦不使核對失敗
+        let own = `new URL('ownCond.js', document.baseURI).href`
+        fs.writeFileSync(`${fdSrc}/ownCond.mjs`, `export default function where() { return [import.meta.url, (s) => (s ? s.replace() : ${own}), (s) => (s ? s.replace('a', 'b') : ${own}), (s) => (s ? s.replace(/a/g, 'b') : ${own})] }\n`, 'utf8')
+        for (let runin of ['browser', 'nodejs']) {
+            let r = await gen({ c: 'ownCond', runin, after: (code) => code.replace('return [', 'return  [') })
             assert.equal(codeOf(r.e), '', msgOf(r.e))
         }
     })

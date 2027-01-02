@@ -28,7 +28,7 @@
   |---|---|
   | JavaScript 與瀏覽器之內建 | 有轉交 `extra` 者:元件內之名稱不是匯入、不是宣告,即為執行環境之全域,不查;未轉交者以 eslint 之 `browser`、`es2024` 名稱表判定 |
   | `opt.head` 與版型所載入之外部程式檔 | 全域名稱為主檔名去除 `@版本`、`.umd`、`.min`、`.prod`、`.global`(自有套件與本套件之 umd 產物皆如此命名);不同者列於 `srcNames`(`vue` 為 `Vue`、`lodash` 為 `_`) |
-  | 頁面之行內 script | 最外層宣告、未宣告即賦值者、對 `window`、`self`、`globalThis` 之屬性賦值者(須為頁面之全域;`let self = this` 等同名之區域變數不計) |
+  | 頁面之行內 script | 最外層宣告、未宣告即賦值者(嚴格模式內者不計:含 `'use strict'` 之程式或函數、class 本體,瀏覽器於該處拋錯而不建立全域;依 `eslint-scope` 之 `scope.isStrict`;2027-01-02)、對 `window`、`self`、`globalThis` 之屬性賦值者(須為頁面之全域;`let self = this` 等同名之區域變數不計) |
   | 呼叫端之 `opt.globalNames` | 照列;供外部檔之全域名稱與檔名不同等認不出者(如 `jquery.min.js` 之 `$`、`d3.v7.min.js` 之 `d3`)。14 個元件套件現皆不需要,故不為個別檔名增列規則 |
 
   註解內之標籤、`nomodule`、`type` 不是一般程式者不計;語法有誤之行內 script 於瀏覽器整段不執行,不提供名稱。
@@ -44,4 +44,4 @@
   5. 匯入之套件於頁面以全域另載入一份者,與元件套件內部所打包者不是同一實例;須同一實例者(如地圖類別之 `instanceof`)由該元件套件提供。
   6. 未轉交 `extra` 而頁面用到 eslint 8 認不得之語法(ES2025 起,如正規式之 `(?i:…)`)者,名稱表判定不出結果,該頁不檢查。元件之 `<script>` 用到此類語法者,`parseVueCode` 即拋 `WPT_VUE_SCRIPT`,故只會來自呼叫端自行組成之程式碼。
 - **盤點指令**:見 `rulebook_inventory.md` 之 R45 各列。
-- **測試**:`test/unit-vuePageNames.test.mjs`(36 案)、`test/unit-parseVueCode.test.mjs`、`test/unit-vuePage.test.mjs`(程式區塊語法不完整者)、`test/unit-optCheck.test.mjs`(`extra`、`globalNames` 給 `null`)。頁面以 vm 執行行內 script,取傳入 `Vue` 之選項實際呼叫,不比對產製之文字。
+- **測試**:`test/unit-vuePageNames.test.mjs`(37 案)、`test/unit-parseVueCode.test.mjs`、`test/unit-vuePage.test.mjs`(程式區塊語法不完整者)、`test/unit-optCheck.test.mjs`(`extra`、`globalNames` 給 `null`)。頁面以 vm 執行行內 script,取傳入 `Vue` 之選項實際呼叫,不比對產製之文字。

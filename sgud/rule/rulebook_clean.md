@@ -83,10 +83,10 @@
 (2026-12-29 pt1875 新增,晚於 1.1.46;外審 D2、D7.)
 
 - **規則**:
-  1. 給定 `fdTar` 時,清空與建置之前先以 `getOutName`(`src/rollupFile.mjs`,`rollupFileCore` 同用)算出每個入口之輸出檔;有相同者(不分大小寫,各平台一致)即以 `WPT_DUPLICATE_OUTPUT` 拒絕,訊息列出相撞之入口名,`err.duplicates` 為其分組.同一檔名列兩次者亦同.
+  1. 給定 `fdTar` 時,清空與建置之前先以 `getOutName`(`src/rollupFile.mjs`,`rollupFileCore` 同用)算出每個入口之輸出檔;有相同者(不分大小寫,各平台一致;以內附 wsemi 之 `foldFileName` 判定)即以 `WPT_DUPLICATE_OUTPUT` 拒絕,訊息列出相撞之入口名,`err.duplicates` 為其分組.同一檔名列兩次者亦同.
   2. 算得之名稱交給單檔建置沿用(內部參數 `internal.out`),故 `hookNameDist` 每個入口只呼叫一次,其拋錯先於清空.
   3. 交給單檔建置之 `opt` 不含 `fns`(每檔各複製一次即隨入口數平方成長).
 - **不適用**:`rollupFile` 單檔(覆寫既有檔為正常用法);未給 `fdTar` 者(各自回傳程式碼);`rollupVueToHtml` 只有一個入口.
 - **理由**:原由後寫者覆蓋先寫者而整批仍成功,少一個輸出檔而沒有訊息;不分大小寫,因兩檔名只差大小寫時在 Windows 為同一檔,而在他平台為兩檔.
-- **已知限制**(2027-01-01 ng2155 實測):不分大小寫以 `toLowerCase` 判定,不含 Windows 視為同名而 JavaScript 小寫化後不同之字元(如 `Σ` 與詞尾之 `ς`).應改用 wsemi 之 `foldFileName`(摺疊規則同 Windows),不自寫對照表;內附之 `src/wsemip.umd.js` 匯出該函數後再改.
+- **為何不用 `toLowerCase`**(2027-01-02 改):JavaScript 把詞尾之 `Σ` 轉為 `ς`,`İ` 轉為兩個字元,與 Windows 之逐字元摺疊不同(實際建檔:`ΑΣ_x` 與 `ασ_x` 為同一檔,`ας_x` 為另一檔).以它作鍵,前一組會後寫覆蓋先寫而不報錯,`ΑΣ_x` 與 `ας_x` 則誤判為同名.路徑比對之鍵一律用 `foldFileName`,不自寫對照表.
 - **測試**:`test/unit-outputNames.test.mjs`、`test/unit-rejectShape.test.mjs` 站點 54.

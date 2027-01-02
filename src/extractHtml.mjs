@@ -1,6 +1,5 @@
 import fs from 'fs'
 import path from 'path'
-import _ from 'lodash-es'
 import prettyhtml from '@starptech/prettyhtml'
 import w from './wsemip.umd.js'
 import { findMissingNames } from './pageNames.mjs'
@@ -156,7 +155,7 @@ async function extractHtml(opt = {}) {
     `
 
     //procHtml
-    if (_.isFunction(procHtml)) {
+    if (w.isfun(procHtml)) {
         h = procHtml(h)
     }
 

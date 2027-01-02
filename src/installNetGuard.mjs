@@ -145,14 +145,21 @@ function isLocalQuery(key, name, me) {
 }
 
 
+//isPort, 是否為lookupService所收之埠(同Node之判準): 數值或數字字串, 0至65535之整數
+function isPort(v) {
+    return (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number(v) >>> 0 === Number(v) && Number(v) <= 65535
+}
+
+
 //wrapDns, dns與dns.promises之查詢函數(key為名稱), 回呼式與Promise式(bPromise)共用
 function wrapDns(f0, key, bPromise) {
     let bNeedIp = key === 'reverse' || key === 'lookupService'
     return function(...args) {
         let name = args[0]
         let cb = args.findLast((v) => typeof v === 'function')
-        let bErr = typeof name !== 'string' || (bNeedIp && net.isIP(name) === 0) || (!bPromise && !cb) //引數錯誤, 由原函數回報
-        let port = key === 'lookupService' ? tryGet(() => Number(args[1])) : null
+        let bPort = key === 'lookupService'
+        let bErr = typeof name !== 'string' || (bNeedIp && net.isIP(name) === 0) || (bPort && !isPort(args[1])) || (!bPromise && !cb) //引數錯誤, 由原函數回報
+        let port = bPort && !bErr ? Number(args[1]) : null
         let bFree = bErr || name === passing || isLocalQuery(key, name, this)
         let g = bFree ? undefined : findRefuser(name, port)
         if (!g) {

@@ -1,5 +1,7 @@
 import path from 'path'
 import nodePolyfills from 'rollup-plugin-node-polyfills'
+import w from './wsemip.umd.js'
+import { toPosix } from './docsCommon.mjs'
 
 
 //rollupNodePolyfills, rollup-plugin-node-polyfills之包裝: __dirname、__filename之值改為相對於cwd之posix路徑(規則帳本R30)
@@ -23,20 +25,19 @@ let PREFIX = '\0wpt-node-polyfills-dir:'
  * @returns {Object} 回傳rollup外掛物件
  */
 function rollupNodePolyfills(cwd = process.cwd()) {
-    let norm = (p) => (process.platform === 'win32' ? p.toLowerCase() : p) //win32之檔案系統不分大小寫: 磁碟代號或資料夾之大小寫不同者仍為同一資料夾
-    let fdMods = norm(path.join(cwd, 'node_modules') + path.sep)
+    let fdMods = path.join(cwd, 'node_modules')
     let plugin = nodePolyfills({ include: null }) //該外掛僅於include為undefined時套用預設樣式, 給null即不設限, 範圍由下方transform判定
     return {
         ...plugin,
         transform(code, id) {
-            if (!norm(id).startsWith(fdMods) || !id.endsWith('.js')) { //以\0起首之虛擬模組亦不在此範圍
+            if (!id.endsWith('.js') || !w.isPathInside(fdMods, id)) { //win32不分大小寫與兩種分隔字元; 以\0起首之虛擬模組不在此範圍
                 return null
             }
             return plugin.transform.call(this, code, id)
         },
         resolveId(importee, importer) {
             if (importee === ID_DIRNAME || importee === ID_FILENAME) {
-                let dir = path.relative(cwd, path.dirname(importer)).split(path.sep).join('/')
+                let dir = toPosix(path.relative(cwd, path.dirname(importer)))
                 return { id: PREFIX + dir, moduleSideEffects: false }
             }
             return plugin.resolveId.call(this, importee, importer)

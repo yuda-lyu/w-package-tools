@@ -4,6 +4,8 @@ import assert from 'assert/strict'
 import rollupCode from '../src/rollupCode.mjs'
 import rollupFile from '../src/rollupFile.mjs'
 import rollupFiles from '../src/rollupFiles.mjs'
+import rollupWorker from '../src/rollupWorker.mjs'
+import rollupWorkerCore from '../src/rollupWorkerCore.mjs'
 
 
 //規格:
@@ -64,6 +66,17 @@ describe('rollupFiles: 輸出檔相同之入口於清空前即拒(規則帳本R4
             assert.deepEqual([r.ok, r.code, r.duplicates, r.msg], [false, 'WPT_DUPLICATE_OUTPUT', want, MSG(want.map((g) => `[${g.join(', ')}]`).join(', '))], JSON.stringify(o.fns))
             assert.deepEqual(ls(d.fdTar), ['keep.txt'])
         }
+    })
+
+    it('不分大小寫之比對同Windows之檔案系統(逐字元): 詞尾之Σ與σ為同一檔而拒, 與ς為不同檔而照常建置', async function() {
+        let d = mk(['a.mjs', 'b.mjs'])
+        let run = (m, n) => rejOf(rollupFiles({ ...base, ...d, fns: ['a.mjs', 'b.mjs'], hookNameDist: (name) => (name === 'a' ? m : n) }))
+        let r = await run('ΑΣ_x', 'ασ_x')
+        assert.deepEqual([r.ok, r.code, r.duplicates], [false, 'WPT_DUPLICATE_OUTPUT', [['a.mjs', 'b.mjs']]])
+        assert.deepEqual(ls(d.fdTar), ['keep.txt'])
+        r = await run('ΑΣ_x', 'ας_x')
+        assert.equal(r.ok, true, r.msg)
+        assert.deepEqual(ls(d.fdTar), ['ΑΣ_x.es.mjs', 'ας_x.es.mjs'])
     })
 
     it('輸出名稱皆不同者照常建置: hookNameDist每個入口只執行一次, 引數為名稱、主檔名、檔名; 陣列與物件容器皆依各入口之名稱輸出', async function() {
@@ -133,6 +146,34 @@ describe('rollupFiles: 輸出檔相同之入口於清空前即拒(規則帳本R4
             },
         })
         assert.deepEqual(calls, [['a', 'a', '']])
+    })
+
+    it('rollupWorker與rollupWorkerCore之hookNameDist: 以其回傳值為umd之全域名稱, 引數為經nameDistType處理之名稱、主檔名、檔名; 未給或非函數者不採用', async function() {
+        let d = mk(['addOne.mjs'])
+        fs.writeFileSync(path.join(d.fdSrc, 'addOne.mjs'), 'export default (n) => n + 1\n')
+        for (let [k, fun] of [['rollupWorker', rollupWorker], ['rollupWorkerCore', rollupWorkerCore]]) {
+            for (let [nameDistType, name] of [[null, 'addOne'], ['kebabCase', 'add-one']]) {
+                for (let [hook, want] of [[null, name], ['hookedName', name], [() => 'hookedName', 'hookedName']]) {
+                    let calls = []
+                    let bFun = typeof hook === 'function'
+                    let hookNameDist = bFun
+                        ? (...args) => {
+                            calls.push(args)
+                            return hook()
+                        }
+                        : hook
+                    let fpTar = path.join(d.fdTar, 'addOne.wk.umd.js')
+                    await fun({ ...base, name: 'addOne', type: 'function', fpSrc: path.join(d.fdSrc, 'addOne.mjs'), fpTar, formatOut: 'umd', runin: 'browser', nameDistType, hookNameDist })
+                    let msg = `${k} ${nameDistType} ${bFun ? 'function' : hook}`
+                    let m = /global(?:\.(\w+)|\["([\w-]+)"\]) = factory\(/.exec(fs.readFileSync(fpTar, 'utf8'))
+                    assert.equal(m && (m[1] || m[2]), want, msg)
+                    assert.equal(calls.length > 0, bFun, msg)
+                    for (let args of calls) {
+                        assert.deepEqual(args, [name, 'addOne', 'addOne.mjs'], msg)
+                    }
+                }
+            }
+        }
     })
 
     it('輸出之副檔名: 未給ext者es為mjs、其餘為js; ext只收js與mjs, 其他視為js', async function() {

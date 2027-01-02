@@ -24,6 +24,9 @@ let SANITIZE_CALLS = ['logText', 'maskDiagText', 'maskDiagCtrl', 'maskDiagHttpUr
 //RAW_NAMES, 個資與憑證之原值
 let RAW_NAMES = ['email', 'name', 'password', 'token']
 
+//RAW_PROPS, 違規之屬性名: 錯誤原文、原始錯誤, 與個資及憑證之原值; 其他err起首者(如errCode、errType)為摘要欄位, 不列
+let RAW_PROPS = ['message', 'e', 'err', 'error', ...RAW_NAMES]
+
 
 //isErrName, 是否為原始錯誤之變數名
 function isErrName(nm) {
@@ -114,7 +117,14 @@ function scanCode(code) {
         }
         if (n.type === 'MemberExpression') {
             let nm = getPropName(n)
-            return nm === 'message' || RAW_NAMES.includes(nm) ? hit(`.${nm}`) : true
+            if (RAW_PROPS.includes(nm)) {
+                return hit(`.${nm}`)
+            }
+            if (n.computed) { //方括號內之運算式照常檢查
+                return true
+            }
+            inspect(n.object) //點號後為屬性名而非變數
+            return false
         }
         if (n.type === 'Identifier') {
             let bKey = parent?.type === 'Property' && parent.key === n && !parent.computed && parent.value !== n //物件之鍵名不算, 只算值
@@ -210,7 +220,7 @@ function listMjs(root, rel) {
  *
  * 站點：srLog.level(...)（level為fatal、error、warn、info、debug、trace、log）、srLog[...](...)與logError(...)，以名稱認定
  *
- * 引數內之下列各項為違規：getErrorMessage(...)之呼叫、讀取.message、名為email、name、password、token之變數或屬性、名為e、err、error或err起首（如errX、err_1）之變數；物件之鍵名與條件運算式之條件不算
+ * 引數內之下列各項為違規：getErrorMessage(...)之呼叫、讀取.message、名為email、name、password、token之變數或屬性、名為e、err、error之變數或屬性、名為err起首（如errX、err_1）之變數；屬性以點號或方括號（字面值）取用者相同；其他err起首之屬性（如.errCode、.errType等摘要欄位）、物件之鍵名與條件運算式之條件不算
  *
  * 摘要類函數（SUMMARY_CALLS）之引數不檢查，清理類函數（SANITIZE_CALLS）之引數照常檢查；只認名稱而不追蹤變數來源
  *

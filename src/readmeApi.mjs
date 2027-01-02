@@ -2,6 +2,7 @@ import fs from 'fs'
 import path from 'path'
 import * as acorn from 'acorn'
 import vueParser from 'vue-eslint-parser'
+import w from './wsemip.umd.js'
 import { isInside, toPosix } from './docsCommon.mjs'
 
 
@@ -282,7 +283,7 @@ function resolveImport(ctx, md, source, reExt = /\.(mjs|js)$/) {
         return ''
     }
     //補副檔名後之檔亦須在套件根內(base為套件根自身時, 「套件根.mjs」在套件根之外)
-    let fp = [base, `${base}.mjs`, `${base}.js`].find((v) => isInside(v, ctx.fdRoot) && fs.existsSync(v) && fs.statSync(v).isFile())
+    let fp = [base, `${base}.mjs`, `${base}.js`].find((v) => isInside(v, ctx.fdRoot) && w.fsIsFile(v, { followLink: true }))
     if (!fp) {
         ctx.warnings.push(`api source file[${toPosix(path.relative(ctx.fdSrc, base))}] imported by [${toPosix(path.relative(ctx.fdSrc, md.fp))}] was not found, skipped`)
         return ''
@@ -462,7 +463,7 @@ function itemsOfBinding(ctx, md, local, name, docOuter, seen, bMember) {
 
 //getModuleName, 預設匯出無函數名時以檔名(不含副檔名)為名
 function getModuleName(md) {
-    return path.basename(md.fp).replace(/\.[^.]*$/, '')
+    return w.getFileTrueName(md.fp)
 }
 
 
@@ -767,7 +768,7 @@ function itemsOfVue(ctx, md, visited) {
 
 //listEntries, 未給files=時之公開入口: src第一層、檔名不以_起首之.mjs與.vue(依字元碼排序); 示範頁(App、App後接非小寫字母者).vue不算
 function listEntries(fdSrc) {
-    if (!fs.existsSync(fdSrc) || !fs.statSync(fdSrc).isDirectory()) {
+    if (!w.fsIsFolder(fdSrc, { followLink: true })) {
         return []
     }
     return fs.readdirSync(fdSrc, { withFileTypes: true })
@@ -792,7 +793,7 @@ function collectApi(fdSrc, files) {
             ctx.warnings.push(`api entry file[${name}] is outside the package, skipped`)
             continue
         }
-        if (!fs.existsSync(fp) || !fs.statSync(fp).isFile()) {
+        if (!w.fsIsFile(fp, { followLink: true })) {
             ctx.warnings.push(`api entry file[${name}] was not found in ${isInside(fp, ctx.fdSrc) ? 'src' : 'the package'}, skipped`)
             continue
         }

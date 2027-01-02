@@ -48,11 +48,12 @@ function getSrcName(src) {
 
 
 //getOwnNames, 行內程式提供給頁面之全域名稱: 最外層宣告, 未宣告即賦值者(一般script會建立全域變數), 與window.x = ...、window['x'] = ...
+//  嚴格模式('use strict'之程式或函數, class本體)內對未宣告名稱賦值為ReferenceError而不建立全域變數, 不計
 //  window等須為頁面之全域者, 同名之區域變數不計(如元件內常見之let self = this; self.x = x(), 是對元件設定屬性)
 function getOwnNames(ast) {
     let { globalScope } = analyzeScope(ast)
     let names = globalScope.variables.map((v) => v.name)
-    names.push(...globalScope.through.filter((ref) => ref.isWriteOnly()).map((ref) => ref.identifier.name))
+    names.push(...globalScope.through.filter((ref) => ref.isWriteOnly() && !ref.from.isStrict).map((ref) => ref.identifier.name))
     let wins = globalScope.through.map((ref) => ref.identifier).filter((id) => winNames.includes(id.name))
     walkAst(ast, (node) => {
         let t = node.type === 'AssignmentExpression' ? node.left : null

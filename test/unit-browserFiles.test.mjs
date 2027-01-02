@@ -181,6 +181,11 @@ describe('bNodePolyfill之注入範圍(規則帳本R30)', function() {
         assert.equal(hit(fd, `\0${id}`), false)
     })
 
+    it('以/分隔之路徑(他外掛所給之模組位置)同樣在範圍內', function() {
+        assert.equal(hit(fd, id.split(path.sep).join('/')), true)
+        assert.equal(hit(fd, path.join(fd, 'src', 'index.js').split(path.sep).join('/')), false)
+    })
+
     it('路徑只差大小寫(磁碟代號、資料夾): win32視為同一資料夾, 其餘平台為不同資料夾', function() {
         assert.equal(hit(fd.toLowerCase(), id), win)
         assert.equal(hit(fd, id.replace('AbcDir', 'ABCDIR')), win)

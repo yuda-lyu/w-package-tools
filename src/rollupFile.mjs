@@ -72,7 +72,7 @@ function getOutName(opt, fpSrc) {
 
     //hookNameDist
     let hookNameDist = _.get(opt, 'hookNameDist', null)
-    if (_.isFunction(hookNameDist)) {
+    if (w.isfun(hookNameDist)) {
         nameDist = hookNameDist(nameDist, nameTrue, opt.fn ?? '') //fn為null同未給
     }
 
@@ -102,7 +102,7 @@ function getOutName(opt, fpSrc) {
  * ①產物仍引用之無法解析裸引用(套件或子路徑不存在、不存在之node:模組)建置失敗，Node內建模組除外(但iife、或runin為browser且bNodePolyfill時，未明列於external之內建模組亦失敗)；只以受守衛(try、.catch)之動態import()引用之選用相依只警告；確為執行期由使用端提供之模組須明列於opt.external；
  * ②require(非字面值)會被commonjs換成呼叫即拋錯之樁，未受守衛(不在try內)之呼叫即建置失敗；
  * ③format非es時，原始碼(含被打包之相依)取用import.meta之url以外屬性(dirname、filename、resolve、main、env、glob等)須受守衛(typeof、??、?.、條件判斷)，否則建置失敗(rollup只模擬url，其餘換成undefined)；亦不得寫入import.meta、以別名或解構取出url以外屬性；
- * ④format為umd或cjs時，使用import.meta.url處之各層函數、區塊與參數不得宣告其墊片所引用之名稱(__filename；umd另有location，含檔案最外層者；runin為browser時另有globalThis、encodeURI、encodeURIComponent)，否則墊片綁到該宣告而載入即TDZ或得錯值；壓縮之後再檢查一次；
+ * ④format為umd或cjs時，使用import.meta(含只取用其本身而未取url，如typeof import.meta)處之各層函數、區塊與參數不得宣告其墊片所引用之名稱(__filename；umd另有location，含檔案最外層者；runin為browser時另有globalThis、encodeURI、encodeURIComponent)，否則墊片綁到該宣告而載入即TDZ或得錯值；壓縮之後再檢查一次；
  * ⑤format非es、system時，入口不得同時有default匯出與具名匯出(含export *)，否則產物之module.exports(iife之全域、amd之模組值)成為{ default, ...具名 }而非default本身(require()與<script>用法即壞)；入口只留default(具名者移至另一模組或掛在default上)，只有default或只有具名者照常。
  *
  * import.meta.url於umd、cjs為產物檔之URL(非原始碼位置)：於Node以__filename求得，與有無全域document、location無關(測試環境、伺服端渲染亦同)；於瀏覽器以<script>載入者為該script之網址，於classic worker以importScripts載入者為worker本身之網址；於iife為該script之網址。

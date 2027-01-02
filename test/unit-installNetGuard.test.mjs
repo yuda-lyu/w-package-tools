@@ -453,6 +453,33 @@ describe('installNetGuard: 攔截對外連線、UDP傳送與網域查詢', funct
             assert.deepStrictEqual(g.blocked, [])
         })
 
+        it('lookupService之埠無效(非數值、逾範圍、Symbol等) → 交原函數回報, 不記入; 回呼式與Promise式同', async function() {
+            let real = (nm) => origin.find((v) => v.nm === nm && v.key === 'lookupService').desc.value
+            let g = install()
+            for (let port of [undefined, null, '', ' ', 'x', '1x', NaN, -1, 1.5, 65536, '65536', Infinity, true, {}, [], [80], () => {}, Symbol('p'), 80n]) {
+                let msg = typeof port === 'bigint' ? '80n' : String(typeof port === 'object' ? JSON.stringify(port) : typeof port === 'symbol' ? 'Symbol' : port)
+                //前提: Node之真函數以引數錯誤同步拒絕(不送出查詢)
+                assert.throws(() => real('dns')(IP4, port, () => {}), { code: 'ERR_SOCKET_BAD_PORT' }, msg)
+                assert.throws(() => real('dns.promises')(IP4, port), { code: 'ERR_SOCKET_BAD_PORT' }, msg)
+                sent = []
+                dns.lookupService(IP4, port, () => {})
+                assert.strictEqual(await dns.promises.lookupService(IP4, port), 'stub')
+                assert.deepStrictEqual(sent.map((v) => [v.api, v.args[1] === port || Number.isNaN(port)]), [['dns.lookupService', true], ['dns.promises.lookupService', true]], msg)
+                assert.strictEqual(g.blocked.length, 0, msg)
+            }
+        })
+
+        it('lookupService之埠有效(0至65535, 數字字串亦可) → 照常攔下, 記入之埠為數字', async function() {
+            let g = install()
+            for (let [port, want] of [[0, 0], [443, 443], [65535, 65535], ['443', 443], [' 80 ', 80], ['0x50', 80]]) {
+                let err = await new Promise((resolve) => dns.lookupService(IP4, port, resolve))
+                assert.strictEqual(err.code, 'ENOTFOUND')
+                await assert.rejects(dns.promises.lookupService(IP4, port), { code: 'ENOTFOUND' })
+                assert.deepStrictEqual(g.take(), [{ kind: 'dns', host: IP4, port: want }, { kind: 'dns', host: IP4, port: want }])
+            }
+            assert.strictEqual(sent.length, 0)
+        })
+
         it('DNS伺服器全在本機者(測試自起之DNS)放行; 有一個不在本機即攔下', async function() {
             let g = install()
             for (let C of [dns.Resolver, dns.promises.Resolver]) {

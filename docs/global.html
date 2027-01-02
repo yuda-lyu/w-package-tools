@@ -467,7 +467,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="extractHtml.mjs.html">extractHtml.mjs</a>, <a href="extractHtml.mjs.html#line54">line 54</a>
+        <a href="extractHtml.mjs.html">extractHtml.mjs</a>, <a href="extractHtml.mjs.html#line53">line 53</a>
     </li></ul></dd>
     
 
@@ -1345,7 +1345,7 @@ dist內沒有任何檔案為'WPT_DOCS_DIST_EMPTY'；目標與來源重疊為'WPT
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="genDocsDist.mjs.html">genDocsDist.mjs</a>, <a href="genDocsDist.mjs.html#line43">line 43</a>
+        <a href="genDocsDist.mjs.html">genDocsDist.mjs</a>, <a href="genDocsDist.mjs.html#line42">line 42</a>
     </li></ul></dd>
     
 
@@ -2960,7 +2960,7 @@ rewrites為改寫之網址陣列[{ file, from, to }]、keeps為依keepCdn保留�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="installNetGuard.mjs.html">installNetGuard.mjs</a>, <a href="installNetGuard.mjs.html#line300">line 300</a>
+        <a href="installNetGuard.mjs.html">installNetGuard.mjs</a>, <a href="installNetGuard.mjs.html#line307">line 307</a>
     </li></ul></dd>
     
 
@@ -3401,7 +3401,7 @@ JSDoc帶@private、@ignore者不列。只讀檔做靜態解析，不執行、不
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="modifyReadme.mjs.html">modifyReadme.mjs</a>, <a href="modifyReadme.mjs.html#line44">line 44</a>
+        <a href="modifyReadme.mjs.html">modifyReadme.mjs</a>, <a href="modifyReadme.mjs.html#line45">line 45</a>
     </li></ul></dd>
     
 
@@ -5008,7 +5008,7 @@ worker 只得送出第 2、3 條之訊息,每個 job 一則:非物件,或 k 不�
 ①產物仍引用之無法解析裸引用(套件或子路徑不存在、不存在之node:模組)建置失敗，Node內建模組除外(但iife、或runin為browser且bNodePolyfill時，未明列於external之內建模組亦失敗)；只以受守衛(try、.catch)之動態import()引用之選用相依只警告；確為執行期由使用端提供之模組須明列於opt.external；
 ②require(非字面值)會被commonjs換成呼叫即拋錯之樁，未受守衛(不在try內)之呼叫即建置失敗；
 ③format非es時，原始碼(含被打包之相依)取用import.meta之url以外屬性(dirname、filename、resolve、main、env、glob等)須受守衛(typeof、??、?.、條件判斷)，否則建置失敗(rollup只模擬url，其餘換成undefined)；亦不得寫入import.meta、以別名或解構取出url以外屬性；
-④format為umd或cjs時，使用import.meta.url處之各層函數、區塊與參數不得宣告其墊片所引用之名稱(__filename；umd另有location，含檔案最外層者；runin為browser時另有globalThis、encodeURI、encodeURIComponent)，否則墊片綁到該宣告而載入即TDZ或得錯值；壓縮之後再檢查一次；
+④format為umd或cjs時，使用import.meta(含只取用其本身而未取url，如typeof import.meta)處之各層函數、區塊與參數不得宣告其墊片所引用之名稱(__filename；umd另有location，含檔案最外層者；runin為browser時另有globalThis、encodeURI、encodeURIComponent)，否則墊片綁到該宣告而載入即TDZ或得錯值；壓縮之後再檢查一次；
 ⑤format非es、system時，入口不得同時有default匯出與具名匯出(含export *)，否則產物之module.exports(iife之全域、amd之模組值)成為{ default, ...具名 }而非default本身(require()與<script>用法即壞)；入口只留default(具名者移至另一模組或掛在default上)，只有default或只有具名者照常。</p>
 <p>import.meta.url於umd、cjs為產物檔之URL(非原始碼位置)：於Node以__filename求得，與有無全域document、location無關(測試環境、伺服端渲染亦同)；於瀏覽器以<script>載入者為該script之網址，於classic worker以importScripts載入者為worker本身之網址；於iife為該script之網址。</p>
 <p>runin為browser且bNodePolyfill時，產物內有未匯入即使用、且未以typeof或try守衛之Node全域(process、global、Buffer、setImmediate、__dirname、__filename)者，建置時印一則警告列出模組檔與名稱，不影響產物：polyfill只補node_modules內.js檔之前述名稱(不含setImmediate)，其餘於瀏覽器執行到該處即ReferenceError；應改為匯入(如import process from 'process'、import { Buffer } from 'buffer')或加守衛。</p>
@@ -6987,7 +6987,7 @@ fdTar內原有之檔會先全部刪除：各檔直接或間接匯入之檔不得
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="rollupNodePolyfills.mjs.html">rollupNodePolyfills.mjs</a>, <a href="rollupNodePolyfills.mjs.html#line25">line 25</a>
+        <a href="rollupNodePolyfills.mjs.html">rollupNodePolyfills.mjs</a>, <a href="rollupNodePolyfills.mjs.html#line27">line 27</a>
     </li></ul></dd>
     
 
@@ -8217,7 +8217,7 @@ fdTar內原有之檔會先全部刪除：各檔直接或間接匯入之檔不得
                 </td>
             
 
-            <td class="description last"><p>輸入輸出html的位置字串，並於該目錄下會出現打包後的js檔與map檔，檔名皆取其主檔名(只去除最後一個副檔名，可含點、連字號等)，html之副檔名固定為.html；該目錄會先被清空(opt.bInline為true者不清空)，故不得為工作目錄或其上層(如只給'app.html')，src亦不得位於該目錄之內，否則reject(WPT_CLEAN_FOLDER)且不刪除任何檔；給了而無效(空字串、非字串、含NUL字元、以分隔字元結尾、檔名以點起首)即reject(WPT_INVALID_FPTAR)，預設'./docs/examples/app.html'</p></td>
+            <td class="description last"><p>輸入輸出html的位置字串，並於該目錄下會出現打包後的js檔與map檔，檔名皆取其主檔名(只去除最後一個副檔名，可含點、連字號等)，html之副檔名固定為.html；該目錄會先被清空(opt.bInline為true者不清空)，故不得為工作目錄或其上層(如只給'app.html')，src亦不得位於該目錄之內，否則reject(WPT_CLEAN_FOLDER)且不刪除任何檔；給了而無效(空字串、非字串、含NUL字元、以分隔字元結尾、檔名以點起首)即reject(WPT_INVALID_FPTAR)，所在目錄建不起來(如其上層為檔案，或Windows上名稱為con等保留名、以點或空白結尾而不存在者)即reject(WPT_INVALID_FDTAR)，預設'./docs/examples/app.html'</p></td>
         </tr>
 
     
@@ -10683,7 +10683,7 @@ fdTar內原有之檔會先全部刪除：各檔直接或間接匯入之檔不得
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>測試用：掃描資料夾內全部.mjs之伺服器日誌呼叫，找出直接寫入錯誤原文、個資或憑證原值之引數，供各專案之守門測試斷言</p>
 <p>站點：srLog.level(...)（level為fatal、error、warn、info、debug、trace、log）、srLog<a href="...">...</a>與logError(...)，以名稱認定</p>
-<p>引數內之下列各項為違規：getErrorMessage(...)之呼叫、讀取.message、名為email、name、password、token之變數或屬性、名為e、err、error或err起首（如errX、err_1）之變數；物件之鍵名與條件運算式之條件不算</p>
+<p>引數內之下列各項為違規：getErrorMessage(...)之呼叫、讀取.message、名為email、name、password、token之變數或屬性、名為e、err、error之變數或屬性、名為err起首（如errX、err_1）之變數；屬性以點號或方括號（字面值）取用者相同；其他err起首之屬性（如.errCode、.errType等摘要欄位）、物件之鍵名與條件運算式之條件不算</p>
 <p>摘要類函數（SUMMARY_CALLS）之引數不檢查，清理類函數（SANITIZE_CALLS）之引數照常檢查；只認名稱而不追蹤變數來源</p>
 <p>同檔另匯出：scanCode(code)掃描一份原始碼，回傳{ sites, findings }；siteKeys(code)列出各站點之鍵名；findEscapes(code)列出以別名等方式使掃描看不到之處；parse(code)解析原始碼，回傳{ ast, sourceCode, visitorKeys }；listMjs(root, rel)列出全部.mjs；以及SUMMARY_CALLS與SANITIZE_CALLS兩份名稱陣列</p></li></ul></dd>
     
@@ -10691,7 +10691,7 @@ fdTar內原有之檔會先全部刪除：各檔直接或間接匯入之檔不得
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="scanLogArgs.mjs.html">scanLogArgs.mjs</a>, <a href="scanLogArgs.mjs.html#line235">line 235</a>
+        <a href="scanLogArgs.mjs.html">scanLogArgs.mjs</a>, <a href="scanLogArgs.mjs.html#line245">line 245</a>
     </li></ul></dd>
     
 
@@ -11265,7 +11265,7 @@ for (let [file, { findings }] of files) {
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Jan 01 2027 22:07:36 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Sun Jan 03 2027 02:06:21 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

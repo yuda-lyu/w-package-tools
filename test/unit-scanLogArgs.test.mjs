@@ -51,6 +51,15 @@ describe('scanLogArgs: 掃描伺服器日誌呼叫之引數', function() {
             'err_a': ['srLog.warn({ x: err_a })', '1 raw error variable err_a'],
             'error': ['srLog.warn({ x: error })', '1 raw error variable error'],
             'e': ['srLog.warn({ x: e })', '1 raw error variable e'],
+            '.err': ['srLog.warn({ x: r.err })', '1 .err r.err'],
+            '以字面值取.err': ['srLog.warn({ x: r["err"] })', '1 .err r["err"]'],
+            '.error': ['srLog.warn({ x: r?.error })', '1 .error r?.error'],
+            '以字面值取.error': ['srLog.warn({ x: r["error"] })', '1 .error r["error"]'],
+            '.e': ['srLog.warn({ x: r.e })', '1 .e r.e'],
+            '以字面值取.e': ['srLog.warn({ x: r["e"] })', '1 .e r["e"]'],
+            '摘要欄位取自原始錯誤變數': ['srLog.warn({ x: err.errCode, y: errTemp["errType"] })', '1 raw error variable err', '1 raw error variable errTemp'],
+            '摘要欄位取自.err': ['srLog.warn({ x: r.err.errCode })', '1 .err r.err'],
+            '以err起首之變數取用': ['srLog.warn({ x: r[errKey] })', '1 raw error variable errKey'],
             '計算鍵之鍵名亦算': ['srLog.warn({ [email]: 1 })', '1 identifier email email'],
             '以變數取用': ['srLog.warn(user[name])', '1 identifier name name'],
             '樣板字串': ['srLog.info({ msg: `bad $' + '{err.message}` })', '1 .message err.message'],
@@ -104,6 +113,8 @@ describe('scanLogArgs: 掃描伺服器日誌呼叫之引數', function() {
                 'srLog.info({ targetUserId: logText(targetUserId), id: t.id, m: t.messages })',
                 'srLog.info(t[message], "err.message", `name`)',
                 'srLog.info(a.getErrorMessage(x))',
+                'srLog.info({ a: brief.errCode, b: brief.errType, c: brief["errCode"], d: brief?.["err_1"], e: brief.errors })',
+                'srLog.info({ a: r.err ? 1 : 0, b: r.list[0].id })',
             ]
             for (let code of goods) {
                 assert.deepStrictEqual(run(code), [1], code)

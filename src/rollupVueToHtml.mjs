@@ -76,7 +76,7 @@ ${hVue}
  * 使用rollup轉譯Vue檔案並產生瀏覽用的html檔
  *
  * @param {String} [src='./src/App.vue'] 輸入欲打包Vue檔案(*.vue)的位置字串，預設'./src/App.vue'
- * @param {String} [tar='./docs/examples/app.html'] 輸入輸出html的位置字串，並於該目錄下會出現打包後的js檔與map檔，檔名皆取其主檔名(只去除最後一個副檔名，可含點、連字號等)，html之副檔名固定為.html；該目錄會先被清空(opt.bInline為true者不清空)，故不得為工作目錄或其上層(如只給'app.html')，src亦不得位於該目錄之內，否則reject(WPT_CLEAN_FOLDER)且不刪除任何檔；給了而無效(空字串、非字串、含NUL字元、以分隔字元結尾、檔名以點起首)即reject(WPT_INVALID_FPTAR)，預設'./docs/examples/app.html'
+ * @param {String} [tar='./docs/examples/app.html'] 輸入輸出html的位置字串，並於該目錄下會出現打包後的js檔與map檔，檔名皆取其主檔名(只去除最後一個副檔名，可含點、連字號等)，html之副檔名固定為.html；該目錄會先被清空(opt.bInline為true者不清空)，故不得為工作目錄或其上層(如只給'app.html')，src亦不得位於該目錄之內，否則reject(WPT_CLEAN_FOLDER)且不刪除任何檔；給了而無效(空字串、非字串、含NUL字元、以分隔字元結尾、檔名以點起首)即reject(WPT_INVALID_FPTAR)，所在目錄建不起來(如其上層為檔案，或Windows上名稱為con等保留名、以點或空白結尾而不存在者)即reject(WPT_INVALID_FDTAR)，預設'./docs/examples/app.html'
  * @param {Object} [opt={}] 輸入其他設定物件，給了而非一般物件(陣列、函數、字串等)或不可讀者視為未給，預設{}
  * @param {String} [opt.htmlLang='zh-tw'] 輸入所產生html的lang字串，預設'zh-tw'
  * @param {String} [opt.title=''] 輸入標題字串，預設''
@@ -164,8 +164,11 @@ async function rollupVueToHtml(src = './src/App.vue', tar = './docs/examples/app
     //h
     let h = genAppHtml({ tarName, htmlLang, title, head, newVue, hVue, hApp })
 
-    //fsCreateFolder
+    //fsCreateFolder, 失敗時不拋錯(回傳error物件), 由其後之檢查判定(同rollupFile)
     w.fsCreateFolder(fdTar)
+    if (!w.fsIsFolder(fdTar, { followLink: true })) {
+        return rejectWpt('WPT_INVALID_FDTAR', 'invalid tar: the folder containing it is not a folder and can not be created', { fdTar })
+    }
 
     //rollupFiles
     if (!bInline) {

@@ -198,6 +198,7 @@ await extractHtml({
 `rollupFiles` with `fdTar`, and `rollupVueToHtml` without `bInline: true`, delete everything in the output folder before they build. Keep your source files outside that folder:
 - A source file that is given to the function and is inside the output folder is refused with `WPT_CLEAN_FOLDER`, and nothing is deleted.
 - Files that a source file imports, directly or through other files, are not checked. When such a file is inside the output folder, it is deleted and the build fails.
+- An output folder that does not exist is created. When it can not be created, the build is refused and nothing is written: with `WPT_CLEAN_FOLDER` by `rollupFiles`, and with `WPT_INVALID_FDTAR` by `rollupFile` and `rollupVueToHtml`. On Windows, this includes a folder that does not exist and whose name is reserved (such as `con`) or ends with a dot or a space.
 
 ## Building a package for Node.js (`opt.runin`)
 `opt.runin` is `'browser'` when it is not given, and then a dependency that has a separate version for browsers is bundled in that version. A package that runs in Node.js should give `runin: 'nodejs'`. `rollupFile`, `rollupFiles` and `rollupCode` print one line starting with `warning:` after the build when `runin` is not given, the output imports built-in modules of Node.js, and it contains the browser version of a dependency; the line has the names of these dependencies. The output is not changed. Give `runin: 'browser'` when the package is only for browsers, and the line is not printed.
@@ -228,6 +229,7 @@ after(() => {
 - Blocked: `net`, `tls`, `http`, `https`, `http2`, `fetch`, `WebSocket`, `dgram`, and the `lookup`, `lookupService`, `resolve*` and `reverse` functions of `dns`, `dns.promises` and their `Resolver`.
 - Let through: loopback addresses (`127.*`, `::1`, `::ffff:127.*`), `0.0.0.0`, `::`, the addresses and the name of this machine, `localhost`, named pipes, and name queries when every DNS server is on this machine. Only the text of the host is checked, not the address that the name has.
 - A blocked call never throws at once. It fails later, like a real network error: connections and UDP with `ENETUNREACH`, name queries with `ENOTFOUND`. For `fetch`, the error is in `err.cause`.
+- A call with arguments that Node.js itself refuses, such as `dns.lookupService` with a port that is not valid, gets the error of Node.js and is not listed.
 - `guard.blocked` is the live list of `{ kind, host, port }`. `kind` is `'tcp'`, `'udp'` or `'dns'`; `port` is `null` for a name query. `guard.assertNone()` throws when the list is not empty. The message has every host and port, and the list is kept.
 - `opt.allow(host, port)` lets a call through only when it returns `true` itself. Any other value, a promise or an error means no. `opt.onBlock(kind, host, port)` is called for every blocked call. An error in one of them does not reach the code under test.
 - `opt.allow` or `opt.onBlock` that is given and is not a function throws `WPT_INVALID_OPT`, and nothing is installed.
@@ -249,11 +251,21 @@ for (let [file, { sites, findings }] of files) {
 
 ```
 - It goes by names only and does not follow variables: in `let m = err.message; srLog.info({ m })` nothing is found. `findEscapes(code)` lists where `srLog` gets another name or is passed on as a function, and `siteKeys(code)` lists the keys that every call writes, so that a test can check them too.
+- Reported properties: `message`, `e`, `err`, `error`, `email`, `name`, `password` and `token`, with a dot or with brackets (`o.err` and `o['err']`). Other properties that start with `err`, such as `o.errCode` and `o.errType`, are not reported. Reported variables: `e`, `err`, `error`, `err` followed by a capital letter, a digit or `_` (`errX`, `err_1`), and `email`, `name`, `password` and `token`.
 - The arguments of the functions in `SUMMARY_CALLS` (such as `getDiagBriefErr` and `maskDiagToken`) are not checked, because their result does not contain the value. The arguments of those in `SANITIZE_CALLS` (such as `logText`) are checked.
 - A file that can not be parsed throws `WPT_PARSE_FAILED`.
 - Other exports of the file: `parse(code)` returns `{ ast, sourceCode, visitorKeys }` for a check of your own, and `listMjs(root, rel)` returns the paths of the files.
 
 ## Breaking changes
+
+### Same names of output files, checks of `import.meta` and of example pages, and the tools for tests (versions later than 1.1.51)
+- `rollupFiles`: two output files have the same name when Windows treats them as the same file. `ΑΣ_x` and `ασ_x` are now refused with `WPT_DUPLICATE_OUTPUT`. Before, the later file replaced the earlier one and the call was successful. `ΑΣ_x` and `ας_x` are two files and are now accepted. Before, they were refused. Only names with a few letters, such as the Greek sigma, are affected.
+- `umd` and `cjs` products: code that uses only `import.meta` itself, such as `typeof import.meta` or `if (import.meta)`, is now checked like `import.meta.url`. The build fails with `WPT_IMPORT_META_SHIM` when a parameter or a variable around it has one of the names listed in the message, such as `__filename` or `encodeURI`. Before, the build was successful and calling the function threw an error. Rename the variable.
+- `extractHtml`: in strict mode (`'use strict'`, or the body of a class), `x = 1` without a declaration does not give the page the name `x`, because browsers throw an error there. A page that needs such a name is now refused with `WPT_PAGE_UNDEFINED`. Before, the page was written and failed in the browser. Declare the name, or write `window.x = 1`.
+- `rollupVueToHtml` rejects with `WPT_INVALID_FDTAR` when the folder of `tar` can not be created, with and without `bInline`. The path is in `err.fdTar`. Before, it was `ENOENT` of the system with `bInline: true`, and `WPT_CLEAN_FOLDER` without it.
+- `installNetGuard`: `dns.lookupService` with a port that is not valid now gets the error of Node.js, such as `ERR_SOCKET_BAD_PORT`, and is not listed in `guard.blocked`. Before, it failed with `ENOTFOUND` and was listed.
+- `scanLogArgs`: `o['err']`, `o['error']` and `o['e']` are now reported, the same as with a dot. Properties with other names that start with `err`, such as `o.errCode` and `o.errType`, are not reported any more. For `o.err`, `kind` is now `.err` and `text` is `o.err`. Before, they were `raw error variable` and `err`. Variables are reported as before.
+- Products of `rollupWorker` and `rollupParfor` have newer copies of the code of `wsemi` (about 2 KB more in each one). The result is the same.
 
 ### Removing temporary files (versions later than 1.1.50)
 - `rollupCode`, `rollupWorker` and `rollupParfor` also try again (3 times, 0.1 seconds apart) when a temporary file can not be removed because of `EACCES`, as they do for `EBUSY` and `EPERM`. Before, the file was left behind at once with a warning.

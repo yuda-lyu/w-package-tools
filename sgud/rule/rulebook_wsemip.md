@@ -57,6 +57,23 @@
   - **`fsGetEntryKind` 於目標仍存在而取實際路徑或列舉上層得 ENOENT、ENOTDIR、EISDIR 者回 `EINVAL`**:原以 `ENOENT` 視為並發移除而續行清空者改為拒絕(不清空為安全側);目標確已移除者仍續行。
   - **同批已改**:`test/unit-wsemipContract.test.mjs` 4 案之期望由字串改為帶 `code` 之 Error(〈w.fsCleanFolder〉之目標為檔案、前置檢查失敗,〈w.fsCreateFolder〉之前置檢查失敗,〈取代自寫版之函數〉之 `fsCopyFile` 來源不存在).期望之訊息原文以 wsemi 之原始碼為準,不憑推測.
 
+**1.9.129 → 1.9.138(晚於 1.1.51;2027-01-02 四個內附 bundle 已換入)**:
+  - **匯出**:`wsemip` 由 75 增為 76,只多 `foldFileName`;`wpf` 三檔之匯出不變。
+  - **對拍**:`wsemip` 之匯出函數以本套件之輸入域新舊逐格比對,只有 `fsGetEntryKind` 給 `{ followLink: true }` 之 2 格不同,本套件未用該選項 → **不受影響**;`wpf` 三檔(純函數、`pmMap`、`pmSeries` 之容器 × 函數 × 並行度、`evEmit` 之監聽者 × 事件名 × 引數)1,261 格 0 差異。
+  - **改用 wsemi 之站點**(各站以其實際收到之輸入新舊對拍):
+
+| 站點 | 原寫法 | 改用 | 差異 |
+|---|---|---|---|
+| `rollupFiles.mjs` 之相撞鍵 | `toLowerCase` | `foldFileName` | `Σ`、`σ`、`ς` 與 `İ` 之名稱(R40) |
+| `rollupNodePolyfills.mjs` 之注入範圍 | 小寫化後 `startsWith` | `isPathInside` | 以 `/` 分隔者改為在內,含 `..` 而實在夾外者改為不在內(R30 ②) |
+| `rollupNodePolyfills.mjs` 之分隔字元 | `split(path.sep).join('/')` | `docsCommon.toPosix` | 無 |
+| `genDocsDist.mjs`、`genDocsExams.mjs`、`readmeApi.mjs` 之「存在且為檔案或資料夾」 | `existsSync` 加 `statSync` | `fsIsFile`、`fsIsFolder`(`followLink: true`) | 靜止之輸入無;兩次查詢之間被移除者由拋錯改為視為不存在 |
+| `modifyReadme.mjs`、`genDocsExams.mjs` 之字串判定 | `typeof … === 'string'` | `isestr`、`isstr` | 無 |
+| `extractHtml.mjs`、`rollupFile.mjs`、`rollupWorker.mjs`、`rollupWorkerCore.mjs` 之函數判定 | lodash `isFunction` | `isfun` | 已撤銷之 Proxy 由拋錯改為 `false` |
+| `readmeApi.mjs` 之主檔名 | `basename` 加正規式 | `getFileTrueName` | 磁碟根與非字串,皆不可達 |
+
+  - **維持自寫**:`rollupFile.mjs` 之 `existsSync` 2 處(解析模組之熱路徑,且資料夾亦須為 `true`);`parseVueCode.mjs` 之正規式、`parfor.mjs`(免編譯之單檔);內附檔未匯出者(`chkPath`、`iseint`、`fsReadJson`、`fsWriteJson`、`fsDeleteFileSafe`、`mdTable`、`sanitizeFileName` 等)。
+
 #### wpf 內嵌 bundle 站點全集與判準(同 R18 之版本更新規則;2026-12-23 pt1494:1.9.80 → 1.9.123,結論見上〈1.9.80 → 1.9.123〉;2026-10-16 任務20261016181137 run02:1.8.42 → 1.9.17;2026-10-17 任務20261017051850 run01:1.9.17 → 1.9.18;2026-11-26 排程第 667 項 m667a:1.9.18 → 1.9.80,結論見上〈1.9.18 → 1.9.80〉之 wpf 條)
 
 `src/wpf.umd.js`、`src/wpf_pmSeries.umd.js` 是 `rollupParfor` 產物內嵌之 parfor 執行期,**與 wsemip 為不同之 bundle、版本各自獨立**(來源 wsemi `toolparfor/dist/`,匯出只有 `pmMap、ispint、isfun、iseobj、isearr、isbol、cint` 與 pmSeries 預設匯出)。**升級 wsemip 時須一併評估 wpf**(wsemi 之同一輪發布會同時重產兩者)。使用處不在 `src/*.mjs` 之執行路徑,而在產碼模板:

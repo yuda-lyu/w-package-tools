@@ -1195,6 +1195,22 @@ describe('genDocsExams: 範例頁自給自足(規則帳本R21)', function() {
             assert.strict.deepStrictEqual(Object.keys(snap(path.join(dir, 'realDocs'))).sort(), ['examples/a.html', 'examples/b.html', 'keep.txt'])
         })
 
+        it('fdTar自身即為連結者: 其內既有之頁面照樣原地改寫, 結果同一般資料夾', function() {
+            let files = { 'examples/a.html': 'A', 'dist/a.js': 'x' }
+            let app = page(script(WSEMI_CDN))
+            let dir = mkCase({ ...files, 'realEx/app.html': app })
+            let dir2 = mkCase({ ...files, 'docs/examples/app.html': app })
+            withLinks(dir, { 'docs/examples': 'realEx' }, () => {
+                let r = genDocsExams(O(dir))
+                let r2 = genDocsExams(O(dir2))
+                assert.strict.deepStrictEqual(r.inplace, ['app.html'])
+                assert.strict.deepStrictEqual(r.rewrites, r2.rewrites)
+                assert.strict.deepStrictEqual(r.warnings, [])
+            })
+            assert.strict.equal(get(dir, 'realEx/app.html'), page(script(WSEMI_GH)))
+            assert.strict.deepStrictEqual(snap(path.join(dir, 'realEx')), snap(path.join(dir2, 'docs/examples')))
+        })
+
         it('files給指到fdSrc本身者(.、./、fdSrc之絕對路徑)不是檔案: 不論fdSrc是否為連結皆為WPT_DOCS_SRC_NOT_FOUND, 不略過; 不寫入', function() {
             let dir = mkCase({ 'real/a.html': 'A', 'plain/a.html': 'A', 'dist/a.js': 'x' })
             withLinks(dir, { examples: 'real' }, () => {

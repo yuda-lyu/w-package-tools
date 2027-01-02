@@ -101,7 +101,7 @@ function genDocsExams(opt = {}) {
     let { msgs: optMsgs, readKey, strOpt, arrOpt, bolOpt, pathOpt } = readOpt(opt)
 
     //fdSrc為字串類(可空): ''表示無範例頁; 型別不符退預設
-    let fdSrcRaw = readKey('fdSrc', './examples/', (v) => typeof v === 'string', 'a string')
+    let fdSrcRaw = readKey('fdSrc', './examples/', w.isstr, 'a string')
     let bExam = fdSrcRaw !== ''
     let files = arrOpt('files', null)
     let fdTarRaw = pathOpt('fdTar', './docs/examples/')
@@ -127,7 +127,7 @@ function genDocsExams(opt = {}) {
     catch (e) {
         throw wptError('WPT_DOCS_INVALID_PKG', `can not read package.json[${path.resolve(fnPksRaw)}]: code[${(e && e.code) || (e && e.name)}]`)
     }
-    if (!pks || typeof pks.name !== 'string' || pks.name === '') {
+    if (!pks || !w.isestr(pks.name)) {
         throw wptError('WPT_DOCS_INVALID_PKG', `package.json[${path.resolve(fnPksRaw)}] has no name`)
     }
     let name = pks.name
@@ -176,7 +176,7 @@ function genDocsExams(opt = {}) {
     //範例檔清單, 全部檢測先於任何寫入(失敗時不留副作用)
     let ltEx = []
     if (bExam) {
-        if (!fs.existsSync(fdSrc) || !fs.statSync(fdSrc).isDirectory()) {
+        if (!w.fsIsFolder(fdSrc, { followLink: true })) {
             throw wptError('WPT_DOCS_SRC_NOT_FOUND', `source folder[${fdSrc}] not found`)
         }
         if (files === null) {
@@ -193,7 +193,7 @@ function genDocsExams(opt = {}) {
                     skipLinks([fp])
                     continue
                 }
-                if (!bIn || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) {
+                if (!bIn || !w.fsIsFile(fp, { followLink: true })) {
                     throw wptError('WPT_DOCS_SRC_NOT_FOUND', `file[${fp}] in opt.files not found in source folder[${fdSrc}]`)
                 }
                 checkSrcOutTar(fp, 'source file')
@@ -321,7 +321,7 @@ function genDocsExams(opt = {}) {
     }
 
     //inplace, 原地改寫fdTar內既有之文字檔(如gDistApp、gExtractHtml先前產製之頁面); 本次複製來之檔已改寫過, fdTarDist位於fdTar內時其內之檔不是頁面, 略過
-    if (bInplace && fs.existsSync(fdTar) && fs.statSync(fdTar).isDirectory()) {
+    if (bInplace && w.fsIsFolder(fdTar, { followLink: true })) {
         let skipped = []
         let lt = walk(fdTar, skipped)
         skipLinks(skipped)

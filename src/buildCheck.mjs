@@ -278,10 +278,14 @@ function genImportMetaUrl(format, runin, fileName) {
 }
 
 
-//isShimFileUrl, node是否為墊片之Node端分支(genImportMetaUrl之兩種url), 壓縮前後皆同形
+//isShimFileUrl, node是否為墊片之Node端分支(genImportMetaUrl之兩種url), 壓縮前後皆同形; 其值不被使用者(如if (import.meta)), 壓縮器只留有副作用之部分, 自行轉換者即少了'file:' +
 function isShimFileUrl(node) {
     if (node.type === 'BinaryExpression') {
         return node.operator === '+' && node.left.type === 'Literal' && node.left.value === 'file:'
+    }
+    if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression' && !node.callee.computed && node.callee.property.name === 'replace') {
+        let a = node.arguments[0]
+        return Boolean(a && a.regex && a.regex.pattern === '[?#]')
     }
     let call = node.type === 'MemberExpression' && !node.computed && node.property.name === 'href' ? node.object : {}
     return call.type === 'CallExpression' && call.callee.type === 'MemberExpression' && !call.callee.computed && call.callee.property.name === 'pathToFileURL'
@@ -584,7 +588,6 @@ function genBuildCheck(cfg = {}) {
                 checkBrowserInner()
                 return null
             }
-            let bUrl = false
             for (let id of used) {
                 let props = [...survivors[id]]
                 let info = this.getModuleInfo(id)
@@ -606,7 +609,6 @@ function genBuildCheck(cfg = {}) {
                         }
                     }
                 }
-                bUrl = bUrl || mUrl
                 bad = [...new Set(bad)]
                 if (bad.length > 0) {
                     fail('WPT_IMPORT_META_PROP', `module[${relId(id)}] uses import.meta ${bad.join(', ')} without a guard, which rollup replaces with undefined (only url is emulated) in format[${fmt}]; use fileURLToPath(import.meta.url) or createRequire(import.meta.url).resolve(), guard it (typeof, ??, ?.), or build with format es`)
@@ -619,8 +621,8 @@ function genBuildCheck(cfg = {}) {
 
             checkBrowserInner()
 
-            //R17②: umd/cjs之url墊片劫持
-            if ((fmt !== 'umd' && fmt !== 'cjs') || !bUrl) {
+            //R17②: umd/cjs之url墊片劫持; 只取用import.meta本身(如typeof import.meta)而未取url者亦產生墊片, 故以本次產出有無墊片決定是否核對, 沒有者不解析
+            if (nShims === 0) {
                 return null
             }
             let r = null

@@ -646,6 +646,38 @@ describe('modifyReadme: README內API標記區(規則帳本R28)', function() {
             assert.strict.deepStrictEqual(lines, ws.map((v) => `warning: ${v}`))
         })
 
+        it('src為目錄連結、入口檔與其匯入之檔為檔案連結者照讀, 結果同一般檔', function() {
+            //src為連結(junction): 未給files=而列舉第一層者
+            let c = mkCase(readmeOf())
+            fs.mkdirSync(path.join(c.dir, 'real'))
+            fs.writeFileSync(path.join(c.dir, 'real/a.mjs'), one('a'))
+            fs.symlinkSync(path.join(c.dir, 'real'), path.join(c.dir, 'src'), 'junction')
+            let { v: r } = capture(() => modifyReadme(c.fnRM, c.fnPks))
+            assert.strict.deepStrictEqual([r.api, r.warnings], [{ files: ['a.mjs'], count: 1 }, []])
+            assert.strict.deepStrictEqual(fs.readFileSync(c.fnRM, 'utf8'), tableOf(['| a |  | a |']))
+            //檔案連結: 建立須權限, 以lstat之替身使兩檔看似連結(stat照原樣)
+            let beg = '<!-- wpt:api:start files=m.mjs -->'
+            let c2 = mkCase(readmeOf([], beg), { 'm.mjs': 'export { default as b } from \'./b.mjs\'\n', 'b.mjs': one('b') })
+            let links = ['m.mjs', 'b.mjs'].map((v) => path.join(c2.dir, 'src', v))
+            let old = fs.lstatSync
+            fs.lstatSync = (fp, ...a) => {
+                if (links.includes(path.resolve(String(fp)))) {
+                    return { isSymbolicLink: () => true, isFile: () => false, isDirectory: () => false }
+                }
+                return old(fp, ...a)
+            }
+            let r2
+            try {
+                assert.strict.deepStrictEqual(links.map((v) => fs.lstatSync(v).isSymbolicLink()), [true, true]) //替身有效
+                r2 = capture(() => modifyReadme(c2.fnRM, c2.fnPks)).v
+            }
+            finally {
+                fs.lstatSync = old
+            }
+            assert.strict.deepStrictEqual([r2.api, r2.warnings], [{ files: ['m.mjs'], count: 1 }, []])
+            assert.strict.deepStrictEqual(fs.readFileSync(c2.fnRM, 'utf8'), tableOf(['| b |  | b |'], beg))
+        })
+
         it('所列檔非.mjs、.js或.vue: 警告指明並略過, 不當成解析失敗', function() {
             let beg = '<!-- wpt:api:start files=data.json,a.mjs -->'
             let { r, out } = run(readmeOf([], beg), { ...src, 'data.json': '{ "x": 1 }\n' })

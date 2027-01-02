@@ -1,6 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import _ from 'lodash-es'
+import w from './wsemip.umd.js'
 import getPks from './getPks.mjs'
 import getReadme from './getReadme.mjs'
 import { newCdnUrlRegex, getRepoOwner, ghPagesUrl, parseCdnUrl } from './ownPkg.mjs'
@@ -44,10 +45,10 @@ import { applyReadmeApi } from './readmeApi.mjs'
 function modifyReadme(fnRM = './README.md', fnPks = './package.json') {
 
     //帶預設值之位置參數視同opt鍵: 給了而非非空字串者視為未給, 改用預設(規格輸入參數之檢測機制K2、K3)
-    if (typeof fnRM !== 'string' || fnRM === '') {
+    if (!w.isestr(fnRM)) {
         fnRM = './README.md'
     }
-    if (typeof fnPks !== 'string' || fnPks === '') {
+    if (!w.isestr(fnPks)) {
         fnPks = './package.json'
     }
 

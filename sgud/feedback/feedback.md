@@ -60,3 +60,10 @@
 | 2027-01-01 | 自有套件 | w-web-api、w-web-perm、w-web-sso | #51 三者逐字相同之 `test/tools/srLogArgsScan.mjs` 已收為 `src/scanLogArgs.mjs`(晚於 1.1.50)。提案:刪去各自之檔,改匯入 `w-package-tools/src/scanLogArgs.mjs`:`scanDir` 改用預設匯出;`SAFE_CALLS` 沒有匯出,比對它與 `[...SUMMARY_CALLS, ...SANITIZE_CALLS]` 相等之斷言刪去;其餘名稱不變 | 帳本 R48;681 個檔與 18,060 個合成片段新舊結果逐筆相同 |
 | 2027-01-01 | 自有套件(處置) | wsemi、w-package-tools | 承接 #49:採納,wsemi 之後續版本增匯出,換入後改寫 `rollupFiles` 之同名判定 | ─ |
 | 2027-01-01 | 自有套件(處置) | 自備攔截工具之各套件 | 承接 #50、#51:採納,各套件於下次改動測試時換用 | ─ |
+| 2027-01-02 | 自有套件(處置) | wsemi、w-package-tools | 承接 #49:內附之四個 bundle 已換入 1.9.138,`rollupFiles` 之同名判定已改用 `foldFileName`(晚於 1.1.51) | 帳本 R18、R40;`test/unit-outputNames.test.mjs` |
+| 2027-01-02 | 自有套件 | wsemi(產製 `wsemip.umd.js` 之入口) | #52 提案:增列匯出 `chkPath`、`iseint`、`fsReadJson`、`fsWriteJson`、`fsDeleteFileSafe`、`fsIsPathOverlap`、`fsIsRoot`、`mdTable`、`genTmpFilePath`、`sanitizeFileName`、`genErr`。本套件不宣告 wsemi 為相依,只能用該檔之匯出,相應之自寫處暫留;增列後逐站對拍再改 | 帳本 R18;1.9.138 之匯出共 76 個,以上 11 個皆無 |
+| 2027-01-02 | 自有套件 | w-web-api 及改用 `scanLogArgs` 之套件 | #53 晚於 1.1.51 起,`scanLogArgs` 不再列出 `errType`、`errCode` 等屬性,`o.err` 之 `kind` 由 `raw error variable` 改為 `.err`。提案:各套件升版時,刪去例外名單內已不再列出者;以 `kind` 或 `text` 比對之斷言一併改寫 | 帳本 R48②;三個套件唯讀比對:各減 2、0、0 筆,沒有新增 |
+| 2027-01-03 | 主控工具 | 變異檢查工具 | #54 建議於開跑前記下全部受版控檔之雜湊,每項變異後(至少結束時)比對,有變即列出該項並還原;現行只還原原始檔與核對測試檔。實例:`modifyReadme` 之路徑判定被變異後,測試以夾具內容改寫了套件自己之 `README.md`,工具沒有提示,到全套測試才發現 | 經驗〈四十〉末條;`test/unit-inputBeforeWrite.test.mjs` 之 README 比對 |
+| 2027-01-03 | 自有套件(處置) | wsemi(承接 #52) | #55 已排入 wsemi 之下一版:`wsemip` 增列該 11 個匯出;發布後本套件換入新版並逐站改用 | 主控已排程 |
+| 2027-01-03 | 自有套件(處置) | 改用 `scanLogArgs` 之套件(承接 #53) | #56 各套件於下一次升版時一併處理 | 主控已排程 |
+| 2027-01-03 | 主控工具(處置) | 變異檢查工具(承接 #54) | #57 已排入工具之改善 | 主控已排程 |

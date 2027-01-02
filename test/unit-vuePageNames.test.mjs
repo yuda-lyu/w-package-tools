@@ -446,6 +446,31 @@ describe('範例頁之最外層宣告、元件選項與名稱檢查(規則帳本
             assert.deepEqual(await missingOf('return zz1', { installVue: 'let zz1 = 1' }), [])
         })
 
+        it('行內script: 嚴格模式內(\'use strict\'之程式或函數、class本體)對未宣告名稱之賦值不會建立全域變數, 不計; 非嚴格模式之函數內賦值照計', async function() {
+            for (let code of [
+                `'use strict'; zz1 = 1`,
+                `(function() { 'use strict'; zz1 = 1 })()`,
+                `(function() { 'use strict'; (() => { zz1 = 1 })() })()`,
+                `(function() { 'use strict'; { [zz1] = [1] } })()`,
+                `class A { f() { zz1 = 1 } }`,
+                `class A { static { zz1 = 1 } }`,
+                `class A { x = (zz1 = 1) }`,
+                `let A = class { f() { return () => { for (zz1 of [1]) {} } } }`,
+            ]) {
+                assert.deepEqual(await missingOf('return zz1', { head: `<script>${code}</script>` }), ['zz1'], code)
+            }
+            for (let code of [
+                `(function() { zz1 = 1 })()`,
+                `(function() { 1; 'use strict'; zz1 = 1 })()`,
+                `(function() { 'use strict'; window.zz1 = 1 })()`,
+                `'use strict'; var zz1 = 1`,
+                `(function() { 'use strict'; zz1 = 1 })(); zz1 = 2`,
+                `class A {} zz1 = 1`,
+            ]) {
+                assert.deepEqual(await missingOf('return zz1', { head: `<script>${code}</script>` }), [], code)
+            }
+        })
+
         it('opt.globalNames所列者為有; 不是陣列者視為未給', async function() {
             assert.deepEqual(await missingOf('return [zz1, zz2]', { globalNames: ['zz1'] }), ['zz2'])
             for (let globalNames of [null, undefined, 'zz1', { zz1: 1 }, 5]) {

@@ -143,7 +143,7 @@ async function rollupWorker(opt = {}) {
 
     //hookNameDist
     let hookNameDist = _.get(opt, 'hookNameDist', null)
-    if (_.isFunction(hookNameDist)) {
+    if (w.isfun(hookNameDist)) {
         nameDist = hookNameDist(nameDist, name, fn)
     }
 

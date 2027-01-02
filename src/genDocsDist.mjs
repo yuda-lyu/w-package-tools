@@ -1,4 +1,3 @@
-import fs from 'fs'
 import path from 'path'
 import w from './wsemip.umd.js'
 import cleanFolder from './cleanFolder.mjs'
@@ -56,14 +55,7 @@ function genDocsDist(opt = {}) {
     let res = { files: [], nMap: 0, warnings: [...msgs] }
 
     //dist須存在且其內有檔案(連結不跟進, 只有連結或空資料夾視為沒有檔案), 全部檢測先於任何寫入
-    let stDist = null
-    try {
-        stDist = fs.statSync(fdDist)
-    }
-    catch (e) {
-        stDist = null
-    }
-    if (!stDist || !stDist.isDirectory()) {
+    if (!w.fsIsFolder(fdDist, { followLink: true })) {
         throw wptError('WPT_DOCS_DIST_NOT_FOUND', `dist folder[${fdDist}] not found, please build dist before this step`)
     }
     let skipped = []

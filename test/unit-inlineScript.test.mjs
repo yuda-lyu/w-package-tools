@@ -187,6 +187,38 @@ describe('rollupVueToHtml之bInline: 單一html檔', function() {
         assert.equal(fs.existsSync(`${fdTmp}/out2`), false)
     })
 
+    it('輸出資料夾建不起來即reject(WPT_INVALID_FDTAR), bInline與否一致, 不留下任何產物; 絕對路徑置於錯誤物件', async function() {
+        let fd = `${fdTmp}/out4`
+        fs.mkdirSync(fd)
+        fs.writeFileSync(`${fd}/a.txt`, 'k')
+        //上層為檔案者; Windows之保留名與以點、空白結尾者不存在時不建立(該平台之檔案系統會改指他處)
+        let names = ['a.txt', 'a.txt/sub', ...(process.platform === 'win32' ? ['con', 'new.', 'new ', 'nul/sub'] : [])]
+        for (let name of names) {
+            for (let bInline of [true, false]) {
+                let e = await quiet(() => rollupVueToHtml(fpVue, `${fd}/${name}/app.html`, { bInline, fpVue: fpLib })).then(() => null, (err) => err)
+                assert.deepEqual([e?.code, e?.message, e?.fdTar], ['WPT_INVALID_FDTAR', 'invalid tar: the folder containing it is not a folder and can not be created', path.resolve(fd, name)], `[${name}] ${bInline}`)
+                assert.deepEqual(fs.readdirSync(fd), ['a.txt'], `[${name}] ${bInline}`)
+            }
+        }
+        assert.equal(fs.readFileSync(`${fd}/a.txt`, 'utf8'), 'k')
+    })
+
+    it('輸出資料夾為指向既有資料夾之連結: bInline為true者照常寫入, 其餘因不清空連結而reject, 所指之處不變', async function() {
+        let fd = `${fdTmp}/out5`
+        fs.mkdirSync(`${fd}/real`, { recursive: true })
+        fs.writeFileSync(`${fd}/real/keep.txt`, 'k')
+        fs.symlinkSync(path.resolve(`${fd}/real`), `${fd}/link`, 'junction')
+        try {
+            await quiet(() => rollupVueToHtml(fpVue, `${fd}/link/app.html`, { bInline: true, fpVue: fpLib }))
+            assert.deepEqual(fs.readdirSync(`${fd}/real`).sort(), ['app.html', 'keep.txt'])
+            await assert.rejects(quiet(() => rollupVueToHtml(fpVue, `${fd}/link/app.html`, {})), { code: 'WPT_CLEAN_FOLDER' })
+            assert.deepEqual(fs.readdirSync(`${fd}/real`).sort(), ['app.html', 'keep.txt'])
+        }
+        finally {
+            fs.unlinkSync(`${fd}/link`)
+        }
+    })
+
     it('未給或非true者與原行為相同: 程式另存js檔並自CDN載入vue, 不檢查fpVue', async function() {
         let hs = []
         for (let [i, o] of [{}, { bInline: false }, { bInline: null }, { bInline: 'true' }, { fpVue: `${fdTmp}/none.js` }].entries()) {
